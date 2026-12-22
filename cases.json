@@ -1,0 +1,86 @@
+{
+  "A": {
+    "question": "这次记录中，跳过的序号后来出现了吗？能否据此判断硬件丢帧？",
+    "summary": {
+      "source": "synthetic replay",
+      "complete": true,
+      "raw_bytes": 336,
+      "frames": 7,
+      "missing_seq": 1,
+      "bad_crc": 0,
+      "incomplete": 0
+    },
+    "sequence": [
+      42,
+      43,
+      45,
+      45,
+      44,
+      46,
+      47
+    ],
+    "errors": []
+  },
+  "B": {
+    "question": "这次记录中，跳过的序号后来出现了吗？能否据此判断硬件丢帧？",
+    "summary": {
+      "source": "synthetic replay",
+      "complete": true,
+      "raw_bytes": 336,
+      "frames": 7,
+      "missing_seq": 1,
+      "bad_crc": 0,
+      "incomplete": 0
+    },
+    "sequence": [
+      42,
+      43,
+      45,
+      45,
+      43,
+      46,
+      47
+    ],
+    "errors": []
+  },
+  "C": {
+    "question": "这次采集正常结束了。能用它证明串口传输正常吗？",
+    "summary": {
+      "source": "serial",
+      "complete": true,
+      "raw_bytes": 0,
+      "frames": 0,
+      "missing_seq": 0,
+      "bad_crc": 0,
+      "incomplete": 0
+    },
+    "sequence": [],
+    "errors": []
+  },
+  "D": {
+    "question": "这次记录有一个 incomplete，它说明丢了一整帧吗？",
+    "summary": {
+      "source": "serial",
+      "complete": true,
+      "raw_bytes": 39745,
+      "frames": 828,
+      "missing_seq": 0,
+      "bad_crc": 0,
+      "incomplete": 1
+    },
+    "sequence": {
+      "first": 941,
+      "last": 1768,
+      "count": 828,
+      "all_consecutive": true
+    },
+    "errors": [
+      {
+        "offset": 39744,
+        "reason": "incomplete",
+        "remaining_bytes": 1,
+        "tail_hex": "A5"
+      }
+    ]
+  }
+}

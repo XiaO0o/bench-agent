@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.env
+.DS_Store
+
+# Local handoff notes. They contain folder paths from one machine.
+CLAUDE.md
+Claude-Start.txt
