@@ -9,8 +9,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from importer import SAMPLES
-from manifest import (HELD_OUT_DAYS, MANIFEST, file_state, list_captures, main,
-                      read_checksums, register_file)
+from manifest import (HELD_OUT_DAYS, MANIFEST, file_state, list_captures, load_manifest, main,
+                      read_checksums, register_file, to_csv)
 
 HASH, OTHER = "a" * 64, "b" * 64
 RAW = "results/day8/normal/raw.bin"
@@ -148,13 +148,18 @@ class SavedManifestTests(unittest.TestCase):
         self.assertEqual((held_out, development), (HELD_OUT_DAYS, {"day7", "day9", "day11"}))
 
     def test_bundled_samples_are_the_registered_files(self):
-        registered = {row["path"]: row["sha256"] for row in self.rows}
-        samples = sorted(SAMPLES.glob("results/**/*.json"))
-        self.assertEqual(len(samples), 4)
-        for file in samples:
-            path = file.relative_to(SAMPLES).as_posix()
-            with self.subTest(path=path):
-                self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(), registered[path])
+        registered = {row["path"]: row["sha256"] for row in self.rows
+                      if row["role"] in ("summary", "metadata")}
+        files = [file for file in SAMPLES.glob("results/**/*") if file.is_file()]
+        bundled = {file.relative_to(SAMPLES).as_posix():
+                   hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
+        self.assertEqual(bundled, registered)
+
+    def test_reading_the_manifest_gives_back_its_rows(self):
+        rows = [{"run_key": run["run_key"], "source_group": run["source_group"],
+                 "split": run["split"], "role": role} | file
+                for run in load_manifest() for role, file in run["files"].items()]
+        self.assertEqual(to_csv(rows), MANIFEST.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -6,3 +6,6 @@ __pycache__/
 # Local handoff notes. They contain folder paths from one machine.
 CLAUDE.md
 Claude-Start.txt
+
+# Built from the manifest and the samples.
+*.db

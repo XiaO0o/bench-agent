@@ -115,6 +115,21 @@ def to_csv(rows):
     return text.getvalue()
 
 
+def load_manifest(path=MANIFEST):
+    """Return the registered captures in order, each with its files by role."""
+    runs = {}
+    with Path(path).open(newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            run = runs.setdefault(row["run_key"], {
+                "run_key": row["run_key"], "source_group": row["source_group"],
+                "split": row["split"], "files": {}})
+            size = row["size_bytes"]
+            run["files"][row["role"]] = {
+                "path": row["path"] or None, "size_bytes": int(size) if size else None,
+                "sha256": row["sha256"] or None, "state": row["state"]}
+    return list(runs.values())
+
+
 def overview(rows):
     """Count the file states of each capture, then of the whole archive."""
     def count(states):

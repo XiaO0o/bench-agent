@@ -1,9 +1,9 @@
 # Data contract
 
-Draft, December 21, 2026. It covers runs, counts and files. So far
-[manifest.py](../manifest.py) registers the files of all 23 captures, and
-[importer.py](../importer.py) reads the Day 7 and Day 8 summaries. Storing the rows
-comes next.
+Draft, December 22, 2026. It covers runs, counts and files.
+[manifest.py](../manifest.py) registers the files of all 23 captures,
+[importer.py](../importer.py) reads their records and [database.py](../database.py)
+keeps them in SQLite.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -30,7 +30,7 @@ One row for each recording on one connection. A reconnect starts a new run.
 | `run_key` | text | Unique name assigned by this project, such as `day7/sync-a` |
 | `run_id` | text or null | Name given by the source. The Day 9 summaries have none. |
 | `source_kind` | text | `hardware`, `synthetic`, `replay` or `derived` |
-| `parent_run_key` | text or null | The run that a replay or derived snapshot was made from |
+| `parent_run_key` | text or null | The run that a replay or derived snapshot was made from. Not stored until the first such run is added. |
 | `source_group` | text | Shared by runs from one board boot or one synthetic template |
 | `split` | text | `development` or `held_out`, fixed when the run is registered |
 | `complete` | boolean or null | Whether the recorder finished normally. It says nothing about the data. |
@@ -40,7 +40,8 @@ One row for each recording on one connection. A reconnect starts a new run.
 | `nominal_hz` | integer or null | Configured sample rate |
 
 The recorder writes `serial`, `synthetic replay` or `file replay` as the source
-kind. These become `hardware`, `synthetic` and `replay`.
+kind. These become `hardware`, `synthetic` and `replay`. Days 9 to 11 state no kind.
+They were all recorded from the board, so they are stored as `hardware`.
 
 Runs in one source group stay on the same side of the development and held-out
 split. A replay or derived snapshot takes the group of its parent. A run with an
@@ -61,6 +62,10 @@ The import works out `capture_state` from the counts and never accepts it as inp
 | `empty` | `raw_bytes` is 0 |
 | `no_frames` | `frames` is 0 |
 | `framed` | `frames` is above 0 |
+
+Days 9 to 11 do not state `raw_bytes`, so the registered size of the raw file is used.
+Days 10 and 11 state no `frames` for the whole capture, so `delivered` from the
+measurement window is used.
 
 `framed` does not mean healthy. The Day 8 overload run is `framed` and has 412
 missing sequence numbers.
@@ -84,11 +89,21 @@ session and 183,744 since the board started.
 | `session` | From the first to the last status reply of the run |
 | `boot` | From board start to the last status reply of the run |
 
-Recordings from Days 6 to 8 contain only data frames of 48 bytes. For these the
-import checks that `eligible + excluded` equals `max(frames - 1, 0)` and that
-`raw_bytes` is at least `48 * frames`. It rejects a summary that fails.
+Counts keep the name their source uses. `frames` counts every valid data frame,
+repeats included. `delivered` in Days 10 and 11 leaves repeats out. A pointer lists the
+steps into the file, so `snapshots.3.reads` is `reads` in the fourth status reply.
+
+The import refuses a source whose numbers contradict each other:
+
+- `raw_bytes` is at least 48 for each data frame.
+- `raw_bytes` equals the size of the raw file, if both are known.
+- `eligible + excluded` is one less than the number of frames that arrived, or 0 if
+  none did. Repeats are added to `delivered` first.
+- The setup file and the summary of a Day 10 or 11 run agree on `variant` and `load`.
 
 ## File
+
+Stored in the table `artifacts`, one row for each file of a run.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -113,15 +128,26 @@ import checks that `eligible + excluded` equals `max(frames - 1, 0)` and that
 | `replies` | Status replies of the board, for Day 9 |
 | `memory` | Board counters read over the debug probe after a Day 7 or Day 8 capture |
 
-The import rejects a file that differs from its recorded hash. Two different
-files may share a hash. The `errors.csv` files of the Day 6 replay and the Day 8
+The states describe the archive as it was registered in
+[manifest.csv](../manifest.csv). They stay the same on a computer that only has the
+bundled samples. The import refuses a file that differs from its hash in the manifest.
+
+Two different files may share a hash. The `errors.csv` files of the Day 6 replay and the Day 8
 overload run both contain only a header line.
 
 ## Importing again
 
-- The same run with the same content changes nothing.
-- The same run with different content is reported as a conflict. The stored rows stay.
-- Rebuilding from the same files gives the same rows. Import times go to a separate log.
+| Outcome | When | What happens |
+|---|---|---|
+| `new` | The run is not stored yet | It is stored with its files and counts in one transaction. |
+| `unchanged` | The run is stored and every value is the same | Nothing is written, not even to the log. |
+| `conflict` | The run is stored and at least one value differs | The stored rows stay. The log lists each difference. |
+| `invalid` | A file differs from the manifest, or its numbers contradict each other | Nothing is stored. The log keeps the path and the reason. |
+| `missing` | The summary or the setup file is not there | Nothing is stored. The log keeps the path. |
+
+Rebuilding from the same manifest gives the same rows, with or without the full
+archive. Only the times in the table `import_log` differ. The database can be deleted
+and rebuilt at any time, so it is not kept in Git.
 
 ## What a policy may see
 
@@ -136,7 +162,7 @@ for. It never sees `run_key`, `run_id`, `source_kind`, `source_group` or a file 
 | `raw_bytes` | 39,745 | 0 |
 | `frames` | 828 | 0 |
 | `capture_state` | `framed` | `empty` |
-| `boot_id` | 1921926417, decoded from `raw.bin` | null |
+| `boot_id` | null until `raw.bin` is decoded, then 1921926417 | null |
 | `summary` file | `present`, `7f7866b9…` | `present`, `ebe55019…` |
 | `raw` file | `verified`, `d11bf89d…` | `unrecorded`, null |
 | `samples` and `errors` files | `hash_only` | `unrecorded`, null |

@@ -1,16 +1,16 @@
 # Samples
 
 Byte-for-byte copies from [stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench)
-at revision `93958ff`, under the same relative paths. They let the importer and
-its tests run without that repository. Raw serial bytes are not included. The
-`SHA256SUMS` files name the raw and CSV files that were left out.
+at revision `93958ff`, under the same relative paths. They let the database be
+built without that repository. Raw serial bytes are not included.
 
-| Summary | Capture | Use |
-|---|---|---|
-| `results/day7/first-attempt.json` | `sync-a`, 0 bytes | Development |
-| `results/day7/summary.json` | `sync-a-v2`, 828 frames | Development |
-| `results/day8/normal/summary.json` | `normal-b`, 828 frames | Held out |
-| `results/day8/stress/summary.json` | `stress-b`, 416 frames and 412 missing numbers | Held out |
+| Folder | Captures | Records | Use |
+|---|---|---|---|
+| `results/day7` | 2 | One summary each. The first capture received nothing. | Development |
+| `results/day8` | 2 | One summary each. The overload run misses 412 numbers. | Held out |
+| `results/day9` | 4 | One summary for the two connections of each firmware | Development |
+| `results/day10` | 12 | `run.json` and `summary.json` for each run | Held out |
+| `results/day11` | 3 | `run.json` and `summary.json` for each run | Development |
 
-[manifest.csv](../manifest.csv) lists their sizes and hashes. A test checks the
-summaries here against it.
+[manifest.csv](../manifest.csv) lists the size and hash of each file, and of the raw
+and CSV files that were left out. A test checks the copies here against it.

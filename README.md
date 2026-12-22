@@ -63,19 +63,15 @@ python3 -B -m unittest -v test_choose
 
 ## 第二课 · 导入真机采集
 
-在 `bench-agent` 目录运行下面的命令，读取 [samples](samples/README.md) 里 Day 7 和 Day 8 的四份摘要。
+[importer.py](importer.py) 读取 [samples](samples/README.md) 里 23 次真机采集的记录，判断每次采集有没有数据可看。
 
-```sh
-python3 -B importer.py
-```
-
-四次采集都写着 `complete = True`，但 `sync-a` 的状态是 `empty`，其余三次是 `framed`。有帧不等于没问题，`stress-b` 就缺了 412 个序号。摘要缺失、无法使用，或者文件被改动过时，程序报告原因，不生成采集记录。加上 `--root` 和 SensorBench 的目录，可以改读完整归档。字段含义见[字段约定](docs/data-contract.md)。
+Day 7 的两次采集都写着 `complete = true`。`sync-a` 一个字节都没收到，状态是 `empty`。`sync-a-v2` 有 828 帧，状态是 `framed`。有帧不等于没问题，Day 8 的 `stress-b` 就缺了 412 个序号。记录缺失、无法使用，或者文件被改动过时，程序报告原因，不生成采集记录。字段含义见[字段约定](docs/data-contract.md)。
 
 ```sh
 python3 -B -m unittest -v test_importer
 ```
 
-14 项测试覆盖四种采集状态、缺失的计数、缺文件、被改动的文件，以及类型错误或自相矛盾的摘要。
+18 项测试覆盖四种采集状态、三种记录格式、每个数字的出处、缺失的计数、缺文件、被改动的文件，以及类型错误或自相矛盾的记录。
 
 ## 第三课 · 登记来源文件
 
@@ -91,7 +87,31 @@ python3 -B manifest.py --root path/to/stm32-sensorbench
 python3 -B -m unittest -v test_manifest
 ```
 
-17 项测试都不需要 SensorBench 目录。
+18 项测试都不需要 SensorBench 目录。
+
+## 第四课 · 存进数据库
+
+在 `bench-agent` 目录运行下面的命令，建出本地数据库 `bench.db`。
+
+```sh
+python3 -B database.py import
+```
+
+第一次显示 `23 new`，再运行一次显示 `23 unchanged`，各表的行数不变。内容不同的记录会报告冲突，旧记录保留，差异写进日志。数据库可以随时删掉重建，不进 Git。
+
+| 命令 | 用途 |
+| --- | --- |
+| `python3 -B database.py show day11/03-b-52hz` | 查看一次采集，以及每个数字的统计范围和出处 |
+| `python3 -B database.py conditions` | 按测试条件汇总帧数和缺号，来源没写的标为 `unknown` |
+| `python3 -B database.py log` | 查看新增、冲突和被拒绝的记录及原因 |
+
+`day11/03-b-52hz` 的 `reads` 有三个值，分别对应测量窗口、整次会话和开机以来，三个都正确。引用数字时要写明范围。
+
+```sh
+python3 -B -m unittest -v test_database
+```
+
+17 项测试覆盖重复导入、冲突、写到一半失败、重建，以及从改动过的副本导入。
 
 ## 数据与自检
 
