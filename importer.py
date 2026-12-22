@@ -178,6 +178,21 @@ def add_evidence(record, decoded):
                      "errors": decoded["errors"]}
 
 
+def read_object(path):
+    """Return the JSON object in a file. Every problem names the file and its folder."""
+    path = Path(path)
+    name = f"{path.parent.name}/{path.name}"
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError(f"{name} does not exist") from None
+    except ValueError as error:
+        raise ValueError(f"{name} is not valid JSON: {error}") from None
+    if not isinstance(content, dict):
+        raise ValueError(f"{name} does not hold a JSON object")
+    return content
+
+
 def read_documents(root, run):
     """Load the JSON files of a run. Refuse any file that no longer matches the manifest."""
     documents = {"raw": run["files"]["raw"]}
@@ -215,5 +230,5 @@ def import_run(root, run, evidence=None):
 
 def import_all(root=SAMPLES, manifest=MANIFEST, evidence=EVIDENCE):
     """Read every registered capture. Without evidence the records hold no sequence or errors."""
-    decoded = None if evidence is None else json.loads(Path(evidence).read_text(encoding="utf-8"))
+    decoded = None if evidence is None else read_object(evidence)
     return [import_run(root, run, decoded) for run in load_manifest(manifest)]

@@ -155,6 +155,19 @@ class SavedManifestTests(unittest.TestCase):
                    hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
         self.assertEqual(bundled, registered)
 
+    def test_a_manifest_that_lost_a_row_is_refused(self):
+        lines = MANIFEST.read_text(encoding="utf-8").splitlines(keepends=True)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "manifest.csv"
+            for role in ("summary", "raw"):
+                kept = [line for line in lines
+                        if not line.startswith("day9/a-first,") or f",{role}," not in line]
+                self.assertEqual(len(kept), len(lines) - 1)
+                path.write_text("".join(kept), encoding="utf-8")
+                with self.subTest(role), self.assertRaisesRegex(
+                        ValueError, "manifest.csv is incomplete: day9/a-first"):
+                    load_manifest(path)
+
     def test_reading_the_manifest_gives_back_its_rows(self):
         rows = [{"run_key": run["run_key"], "source_group": run["source_group"],
                  "split": run["split"], "role": role} | file

@@ -219,6 +219,19 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual((record["sequence"], record["errors"]), ([], []))
 
 
+class EvidenceFileTests(unittest.TestCase):
+    def test_a_file_that_cannot_be_read_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "evidence.json"
+            for content, reason in ((None, "does not exist"), ("{", "is not valid JSON"),
+                                    ("[]", "does not hold a JSON object")):
+                if content is not None:
+                    path.write_text(content, encoding="utf-8")
+                with self.subTest(reason), self.assertRaisesRegex(
+                        ValueError, f"{path.parent.name}/evidence.json {reason}"):
+                    import_all(evidence=path)
+
+
 class FileTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

@@ -17,10 +17,10 @@ def frame(seq, boot=7, at=None):
     return record(1, pack("<IIQ6i", boot, seq, STEP * seq if at is None else at, *range(6)))
 
 
-def damaged(seq):
-    """Build a data frame with one flipped bit, so that its checksum no longer fits."""
+def damaged(seq, byte=30):
+    """Build a data frame with one flipped bit. Bytes 2 to 5 belong to the header."""
     data = bytearray(frame(seq))
-    data[30] ^= 1
+    data[byte] ^= 1
     return bytes(data)
 
 

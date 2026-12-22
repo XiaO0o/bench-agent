@@ -127,6 +127,10 @@ def load_manifest(path=MANIFEST):
             run["files"][row["role"]] = {
                 "path": row["path"] or None, "size_bytes": int(size) if size else None,
                 "sha256": row["sha256"] or None, "state": row["state"]}
+    for run_key, run in runs.items():
+        if not {"summary", "raw"} <= run["files"].keys():
+            raise ValueError(f"{Path(path).name} is incomplete: {run_key} needs a row for its "
+                             "summary and one for its raw file")
     return list(runs.values())
 
 

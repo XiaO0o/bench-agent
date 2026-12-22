@@ -2,188 +2,29 @@
 
 import io
 import json
-import re
 import unittest
-from collections import defaultdict
 from contextlib import redirect_stdout
-from functools import cache
 
-from answers import CAUSES, FINDINGS, TOOLS, load_answers, main, needed_tools
+from answers import load_answers, main, needed_tools
 from cases import CASES
-from sensorbench.decoder import FRAME_SIZE
+from keycheck import CLEAN, Facts, problems
 
 SEEN = json.loads(CASES.read_text(encoding="utf-8"))
 KEY = load_answers()
-CLEAN = ["frames", "missing_seq", "excluded", "bad_crc", "unparsed_bytes"]
-DAMAGE = ("bad_crc", "bad_header")  # The decoder saw the start of a frame and rejected it.
-
-# One place is not enough for these. For a damaged frame, the bytes show the damage, and the
-# order of arrival shows which number was skipped there.
-TOGETHER = {"clean": [f"count {name}" for name in CLEAN],
-            "no_frame": ["count raw_bytes", "count frames"],
-            "damaged": ["byte", "arrival"]}
-
-
-@cache
-def history(name):
-    """Walk once through the arrivals of a case. Each number belongs to a board boot.
-
-    Return every arrival in order, the first position of each number, the position at which
-    each skipped number was passed over, and what each position shows.
-    """
-    order, first, skipped, shows, highest = [], {}, {}, defaultdict(set), {}
-    for part in SEEN[name]["sequence"]:
-        boot = part["boot"]
-        for number in range(part["first"], part["last"] + 1):
-            position = len(order) + 1
-            if order and order[-1][0] != boot:
-                shows[position].add("restarted")
-            if (boot, number) in first:
-                shows[position].add("repeated")
-            elif (boot, number) in skipped:
-                shows[position].add("late")
-            for passed in range(highest.get(boot, number) + 1, number):
-                skipped[boot, passed] = position
-            highest[boot] = max(number, highest.get(boot, number))
-            first.setdefault((boot, number), position)
-            order.append((boot, number))
-    for part in SEEN[name]["errors"]:
-        if part["reason"] in DAMAGE and part["after"] + 1 in skipped.values():
-            shows[part["after"] + 1].add("damaged")
-    return order, first, skipped, dict(shows)
-
-
-def count_objection(name, claim, count):
-    if count not in SEEN[name]["summary"]:
-        return "is not one of the counts"
-    value = SEEN[name]["summary"][count]
-    fits = {"clean": count in CLEAN and (value > 0) == (count == "frames"),
-            "no_bytes": count == "raw_bytes" and value == 0,
-            "no_frame": count in ("raw_bytes", "frames") and (value > 0) == (count == "raw_bytes")}
-    return None if fits.get(claim) else f"is {value}, which does not show this"
-
-
-def arrival_objection(name, claim, position):
-    order, _, _, shows = history(name)
-    if not 1 <= position <= len(order):
-        return f"does not exist, the recording has {len(order)} arrivals"
-    if claim in shows.get(position, ()):
-        return None
-    return f"is number {order[position - 1][1]}, which does not show this"
-
-
-def number_objection(name, claim, number):
-    _, first, skipped, shows = history(name)
-    if claim != "missing":
-        return "can only show a missing number"
-    boot = next((boot for boot, passed in skipped if passed == number), None)
-    if boot is None:
-        return "was not skipped"
-    if (boot, number) in first:
-        return f"did arrive, as arrival {first[boot, number]}"
-    position = skipped[boot, number]
-    if "damaged" in shows.get(position, ()):
-        return f"has a damaged frame in its place, right before arrival {position}"
-    return None
-
-
-def byte_objection(name, claim, offset):
-    errors, arrivals = SEEN[name]["errors"], len(history(name)[0])
-    part = next((part for part in errors if part["offset"] == offset), None)
-    if part is None:
-        return "is not where a range of unreadable bytes starts"
-    together = sum(near["size"] for near in errors if near["after"] == part["after"])
-    at_an_end = part["after"] in (0, arrivals) and together < FRAME_SIZE
-    fits = {"damaged": part["reason"] in DAMAGE and not at_an_end,
-            "cut_off": at_an_end,
-            "stray_bytes": part["reason"] == "no_header" and 0 < part["after"] < arrivals}
-    return None if fits.get(claim) else f"has {part['size']} bytes, {part['reason']}"
-
-
-def objection(name, claim, place):
-    """Return why a place does not show what the claim says, or None if it does."""
-    kind, _, value = str(place).partition(" ")
-    if kind not in TOOLS or (kind == "count") == value.isdigit():
-        return "is not a place such as 'arrival 5', 'number 44', 'byte 480' or 'count frames'"
-    if kind == "count":
-        return count_objection(name, claim, value)
-    check = {"arrival": arrival_objection, "number": number_objection, "byte": byte_objection}
-    return check[kind](name, claim, int(value))
-
-
-def unexplained(name, claims):
-    """List what the evidence shows and no claim points to."""
-    order, first, skipped, shows = history(name)
-    places = {place for found in claims.values() for place in found}
-    left = [f"number {number}, skipped at arrival {position}"
-            for (boot, number), position in skipped.items()
-            if not places & {f"number {number}", f"arrival {first.get((boot, number), position)}"}]
-    left += [f"arrival {position}, number {order[position - 1][1]}"
-             for position, found in shows.items()
-             if found & {"repeated", "restarted"} and f"arrival {position}" not in places]
-    if order:
-        left += [f"byte {part['offset']}" for part in SEEN[name]["errors"]
-                 if f"byte {part['offset']}" not in places]
-    elif not {"no_bytes", "no_frame"} & set(claims):
-        left.append("no valid frame arrived")
-    return left or ([] if claims else ["nothing is wrong, and no claim says so"])
+TRAP = "This is only here to fill the sentence."
 
 
 class AnswerTests(unittest.TestCase):
-    def test_every_case_has_an_answer(self):
+    def test_every_answer_fits_its_evidence(self):
         self.assertEqual(list(KEY), list(SEEN))
         for name, answer in KEY.items():
             with self.subTest(case=name):
-                if not answer["claims"]:
-                    self.fail(f"{name} has no claims yet.")
-                if not re.fullmatch(r"\S.{20,}\.", answer["trap"]):
-                    self.fail(f"{name} needs a full sentence in trap.")
-
-    def test_every_claim_is_a_known_finding(self):
-        for name, answer in KEY.items():
-            for claim in answer["claims"]:
-                with self.subTest(case=name, claim=claim):
-                    if claim in CAUSES:
-                        self.fail(f"{name}: {claim} names a cause, which no evidence here shows.")
-                    if claim not in FINDINGS:
-                        self.fail(f"{name}: {claim} is not one of {', '.join(FINDINGS)}.")
-
-    def test_every_place_shows_what_its_claim_says(self):
-        for name, answer in KEY.items():
-            for claim, places in answer["claims"].items():
-                with self.subTest(case=name, claim=claim):
-                    if not places or not isinstance(places, list):
-                        self.fail(f"{name}: {claim} needs a list of places.")
-                    reasons = [f"{claim} cannot use {place}. It {reason}." for place in places
-                               if (reason := objection(name, claim, place))]
-                    if reasons:
-                        self.fail(f"{name}: {' '.join(reasons)}")
-
-    def test_nothing_in_the_evidence_is_left_out(self):
-        for name, answer in KEY.items():
-            with self.subTest(case=name):
-                # Say nothing about a case that nobody has judged yet.
-                if answer["claims"] and (left := unexplained(name, answer["claims"])):
-                    self.fail(f"{name} leaves this out: {'; '.join(left)}.")
-
-    def test_some_findings_rest_on_more_than_one_place(self):
-        for name, answer in KEY.items():
-            for claim, needed in TOGETHER.items():
-                with self.subTest(case=name, claim=claim):
-                    places = answer["claims"].get(claim)
-                    if places and any(not any(str(place).startswith(start) for place in places)
-                                      for start in needed):
-                        self.fail(f"{name}: {claim} needs {' and '.join(needed)}.")
-
-    def test_a_clean_capture_has_no_other_claim(self):
-        for name, answer in KEY.items():
-            with self.subTest(case=name):
-                if "clean" in answer["claims"]:
-                    self.assertEqual(list(answer["claims"]), ["clean"])
+                if found := problems(SEEN[name], answer):
+                    self.fail(f"{name}: {' '.join(found)}")
 
 
 class ObjectionTests(unittest.TestCase):
-    """The checks above are worth something only if they turn down a wrong answer."""
+    """The check above is worth something only if it turns down a wrong answer."""
 
     def test_a_place_that_shows_something_else_is_turned_down(self):
         for name, claim, place, reason in [
@@ -201,13 +42,16 @@ class ObjectionTests(unittest.TestCase):
             ("H", "restarted", "arrival 6", "is number 202"),
             ("M", "missing", "number 50", "has a damaged frame in its place"),
             ("M", "stray_bytes", "byte 480", "has 48 bytes, bad_crc"),
+            ("M", "cut_off", "byte 480", "has 48 bytes, bad_crc"),
+            ("O", "cut_off", "byte 240", "has 20 bytes, no_header"),
+            ("P", "cut_off", "byte 0", "has 480 bytes, no_header"),
             ("O", "damaged", "byte 240", "has 20 bytes, no_header"),
             ("O", "damaged", "arrival 6", "is number 805"),
             ("P", "no_bytes", "count raw_bytes", "is 480"),
             ("P", "clean", "arrival", "is not a place"),
         ]:
             with self.subTest(case=name, claim=claim, place=place):
-                found = objection(name, claim, place)
+                found = Facts(SEEN[name]).objection(claim, place)
                 self.assertIn(reason, found) if reason else self.assertIsNone(found)
 
     def test_a_finding_that_is_left_out_is_named(self):
@@ -220,7 +64,56 @@ class ObjectionTests(unittest.TestCase):
             ("P", {"stray_bytes": ["byte 0"]}, ["no valid frame arrived"]),
         ]:
             with self.subTest(case=name):
-                self.assertEqual(unexplained(name, claims), left)
+                self.assertEqual(Facts(SEEN[name]).unexplained(claims), left)
+
+    def test_a_wrong_answer_is_turned_down_with_a_reason(self):
+        clean = [f"count {name}" for name in CLEAN]
+        for name, claims, reason in [
+            ("A", {}, "has no claims yet"),
+            ("A", {"late": ["arrival 5"], "hardware_fault": ["arrival 4"]}, "names a cause"),
+            ("A", {"late": ["arrival 5"], "again": ["arrival 4"]}, "again is not one of clean, "),
+            ("A", {"late": "arrival 5", "repeated": ["arrival 4"]}, "late needs a list of places"),
+            ("A", {"late": [], "repeated": ["arrival 4"]}, "late needs a list of places"),
+            ("A", {"late": ["arrival 5"] * 2, "repeated": ["arrival 4"]}, "each of them once"),
+            ("E", {"clean": clean[:-1]}, "clean needs count frames and "),
+            ("E", {"clean": clean, "no_frame": ["count raw_bytes"]}, "cannot stand next to"),
+            ("M", {"damaged": ["byte 480"]}, "damaged needs byte and arrival"),
+            ("M", {"damaged": ["arrival 11"]}, "leaves this out: byte 480"),
+            ("P", {"no_frame": ["count frames"]}, "no_frame needs count raw_bytes and "),
+        ]:
+            with self.subTest(case=name, claims=claims):
+                found = problems(SEEN[name], {"claims": claims, "trap": TRAP})
+                self.assertIn(reason, " ".join(found))
+
+    def test_the_warning_for_people_is_a_full_sentence(self):
+        for trap in ("", "Late.", "No full stop at the end of it"):
+            answer = {"claims": KEY["A"]["claims"], "trap": trap}
+            self.assertEqual(problems(SEEN["A"], answer), ["It needs a full sentence in trap."])
+        self.assertEqual(problems(SEEN["A"], {"claims": KEY["A"]["claims"], "trap": TRAP}), [])
+
+    def test_an_answer_in_another_form_is_turned_down(self):
+        trap = KEY["A"]["trap"]
+        for answer, reason in ((None, "no claims yet"), ("late", "no claims yet"),
+                               ({"claims": ["late"], "trap": trap}, "do not have the form"),
+                               ({"claims": {"late": "arrival 5"}, "trap": trap}, "needs a list"),
+                               ({"claims": {"late": [5]}, "trap": trap}, "needs a list"),
+                               ({"claims": {"late": [["x"]]}, "trap": trap}, "needs a list"),
+                               ({"claims": KEY["A"]["claims"], "trap": 5}, "full sentence"),
+                               ({"claims": KEY["A"]["claims"]}, "full sentence")):
+            with self.subTest(answer=answer):
+                self.assertIn(reason, " ".join(problems(SEEN["A"], answer)))
+
+    def test_a_damaged_frame_where_nothing_was_skipped_is_not_covered(self):
+        case = json.loads(json.dumps(SEEN["M"]))
+        case["sequence"][1] |= {"first": 50, "last": 58}
+        self.assertIn("is number 50", Facts(case).objection("damaged", "arrival 11"))
+
+    def test_a_case_that_nobody_can_decide_is_refused(self):
+        # Two numbers were skipped, but only one damaged frame lies there.
+        case = json.loads(json.dumps(SEEN["M"]))
+        case["sequence"][1] |= {"first": 52, "last": 60}
+        answer = {"claims": {"damaged": ["byte 480", "arrival 11"]}, "trap": TRAP}
+        self.assertIn("Nobody can tell which number is missing", " ".join(problems(case, answer)))
 
 
 class NeedTests(unittest.TestCase):

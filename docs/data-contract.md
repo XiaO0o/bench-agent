@@ -261,24 +261,28 @@ nothing about timing, or about frames lost before the first or after the last on
 
 ## Cases and answers
 
-[cases.json](../cases.json) holds 16 cases for development. Each one has the question, the
-counts and both kinds of evidence, in the form that a policy sees. The file does not say where
-a case comes from. [cases.py](../cases.py) builds it and prints the origins.
+A case holds the question, the counts and both kinds of evidence, in the form that a policy
+sees. It does not say where it comes from. [cases.py](../cases.py) builds the case files and
+prints the origins.
 
-| Cases | Made from | Groups |
-|---|---|---|
-| C to G | 5 development captures | 5 board boots |
-| A and B | 2 streams that differ in one number. A has the numbers of the Day 6 test stream. | 1 template |
-| H to P | 9 streams built byte by byte | 9 templates |
+| Cases | Side | Made from | Groups |
+|---|---|---|---|
+| C to G | Development | 5 captures | 5 board boots |
+| A and B | Development | 2 streams that differ in one number. A has the numbers of the Day 6 test stream. | 1 template |
+| H to P | Development | 9 streams built byte by byte | 9 templates |
+| Q to T | Held out | 4 captures, one of them cut to its first 12 frames | 4 board boots |
+| U to X | Held out | 4 streams built byte by byte | 4 templates |
 
-The development captures show no gap, repeat, damaged frame or restart, so cases with these
-faults are made up. They pass through the same decoder as a recording. Cases that share a
-board boot or a template stay on the same side of the split, and `cases.py` refuses a held-out
-capture.
+Each of the 9 board boots supplies exactly one case. The development captures show no gap,
+repeat, damaged frame or restart, so cases with these faults are made up. They pass through the
+same decoder as a recording.
 
-[answers.json](../answers.json) holds the answer key, which no policy ever sees. `claims` lists
-the correct findings, each with the places that show it. `trap` tells people which mistake is
-easy to make.
+[cases.json](../cases.json) and [answers.json](../answers.json) hold the development side. The
+held-out side is in the folder `held_out`. Whoever writes or tunes a policy must not open it
+before the final evaluation, and Git leaves its content out of every diff.
+
+No policy ever sees an answer key. In it, `claims` lists the correct findings, each with the
+places that show it. `trap` tells people which mistake is easy to make.
 
 | Finding | Meaning | Places |
 |---|---|---|
@@ -289,7 +293,7 @@ easy to make.
 | `restarted` | The board restarted during the recording | `arrival` of its first frame afterwards |
 | `no_bytes` | Nothing was received | `count raw_bytes` |
 | `no_frame` | Bytes were received, but they hold no valid frame | `count raw_bytes` and `count frames` |
-| `damaged` | A frame arrived with a wrong header or checksum | `byte` where it starts, and the `arrival` that skipped its number |
+| `damaged` | A frame arrived with a wrong header or checksum, right where a number was skipped | `byte` where it starts, and the `arrival` that skipped its number |
 | `cut_off` | Less than one frame is left over at the start or the end | `byte` where it starts |
 | `stray_bytes` | Bytes that do not look like a frame lie between two frames | `byte` where they start |
 
@@ -300,8 +304,40 @@ sent (`not_sent`), got lost on the way (`lost_on_link`) or fell victim to a faul
 (`hardware_fault`).
 
 The places also tell which queries an answer needs. `arrival` and `number` need `sequence`,
-`byte` needs `errors`, and `count` needs neither. 4 of the 16 cases can be answered from the
-counts alone.
+`byte` needs `errors`, and `count` needs neither. 4 of the 16 development cases can be answered
+from the counts alone.
+
+[keycheck.py](../keycheck.py) checks an answer key. Every place has to exist and show what its
+claim says, and nothing unusual in the evidence may be left out. It refuses a case in which more
+numbers were skipped than damaged frames lie there, because nobody can tell which one is missing.
+
+## Dataset version
+
+[dataset.json](../dataset.json) freezes version 1. It has the hashes of the manifest and the
+decoded evidence, and one row for each of the 24 cases.
+
+| Field | Meaning |
+|---|---|
+| `case`, `split` | Name of the case, and `development` or `held_out` |
+| `kind` | `hardware`, `synthetic`, or `derived` for a part of a recording |
+| `group`, `source` | Board boot or template, and the capture or template it was made from |
+| `input_sha256`, `answer_sha256` | Hashes of what a policy sees and of the answer key |
+
+[dataset.py](../dataset.py) builds a new database, makes every case from it again and compares
+the result with the files. It reports a problem if
+
+- a file is missing or cannot be read,
+- a case, an answer, the manifest or the evidence differs from the frozen version,
+- an answer does not fit its evidence,
+- a policy could read the origin or the answer in a case,
+- two cases differ in nothing but their numbering, or
+- a board boot or a template is on both sides.
+
+A frozen version is never edited. A changed dataset gets the next version number.
+
+Held out does not mean unseen by everyone. The counts of the held-out captures were known before
+the split, and the held-out cases were written together with these checks. They are unseen only
+for the person who writes the rules.
 
 ## Example
 
@@ -325,4 +361,3 @@ Both captures report `complete: true`. Only the counts tell them apart.
 - The counts that the board keeps itself, such as `dropped`. They are stored, but no rule
   uses them yet.
 - Time between frames. Each segment keeps its start and end, but no rule looks at them.
-- Held-out cases. All 16 cases so far are for development.

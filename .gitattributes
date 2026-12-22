@@ -1,3 +1,6 @@
 # Keep these byte for byte, so their hashes hold on every system.
 samples/** -text
 sensorbench/** -text
+
+# Whoever tunes a policy must not see these, so keep their content out of every diff.
+held_out/** -diff

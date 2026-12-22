@@ -1,0 +1,34 @@
+{
+  "Q": {
+    "claims": {"cut_off": ["byte 0", "byte 39754"]},
+    "trap": "Bytes are left over at both ends, but each piece is shorter than one frame. The recording may have begun and stopped in the middle of a frame."
+  },
+  "R": {
+    "claims": {"missing": ["number 1036", "number 1037", "number 1038", "number 1039", "number 1044", "number 1045", "number 1046", "number 1047"]},
+    "trap": "The gaps are regular, which looks like a full queue on the board. This evidence does not show where the frames were dropped."
+  },
+  "S": {
+    "claims": {"clean": ["count frames", "count missing_seq", "count excluded", "count bad_crc", "count unparsed_bytes"]},
+    "trap": "Nothing is missing, but that does not show that the samples were taken on time."
+  },
+  "T": {
+    "claims": {"clean": ["count frames", "count missing_seq", "count excluded", "count bad_crc", "count unparsed_bytes"]},
+    "trap": "Every check is 0, but that covers only what lies between the first and the last frame."
+  },
+  "U": {
+    "claims": {"late": ["arrival 7", "arrival 8", "arrival 9"]},
+    "trap": "Three numbers look lost at once, but the whole block arrives two frames later."
+  },
+  "V": {
+    "claims": {"restarted": ["arrival 7"], "missing": ["number 3", "number 4"]},
+    "trap": "The numbers fall because the board restarted. The two missing numbers belong to the time after the restart."
+  },
+  "W": {
+    "claims": {"damaged": ["byte 336", "byte 384", "arrival 8"]},
+    "trap": "bad_crc is 1 and two numbers were skipped, so one frame seems to be missing. Both arrived damaged, one of them with a wrong header."
+  },
+  "X": {
+    "claims": {"repeated": ["arrival 7", "arrival 8", "arrival 9"], "stray_bytes": ["byte 432"]},
+    "trap": "The numbers go back by two, but none of them was skipped before. These frames are repeats, not late ones."
+  }
+}

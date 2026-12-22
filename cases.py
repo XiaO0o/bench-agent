@@ -42,6 +42,19 @@ def as_run(raw):
         for name, value in ({"raw_bytes": len(raw)} | found["counts"]).items()}}
 
 
+def part_of(run, first, last):
+    """Return the arrivals first to last of a run, as if nothing else had been recorded.
+
+    The frames are rebuilt from their numbers. A policy sees numbers and places but no sensor
+    values, so this shows it the same as the original bytes would.
+    """
+    if any(first - 1 <= part["after"] <= last for part in run["errors"]):
+        raise ValueError(f"{run['run_key']} has leftover bytes there, which cannot be rebuilt")
+    arrivals = [(part["boot_id"], number) for part in run["sequence"]
+                for number in range(part["first_seq"], part["last_seq"] + 1)]
+    return as_run(b"".join(frame(seq, boot) for boot, seq in arrivals[first - 1:last]))
+
+
 def visible(run):
     """Return the question, the counts and the evidence of one run, without its origin."""
     return {"question": QUESTION,
@@ -49,25 +62,41 @@ def visible(run):
             "sequence": sequence(run), "errors": errors(run)}
 
 
-def build_cases():
-    """Return what a policy may see of each case, and separately where each case comes from."""
-    results = {result["run_key"]: result for result in import_all()}
+def build_cases(recorded=None, made_up=None, split="development", results=None):
+    """Return what a policy may see of each case, and separately where each case comes from.
+
+    A recorded case names a run, or a run with its first and last arrival to keep.
+    """
+    recorded = RECORDED if recorded is None else recorded
+    made_up = MADE_UP if made_up is None else made_up
+    results = {result["run_key"]: result for result in results or import_all()}
     seen, origins = {}, {}
-    for case, run_key in RECORDED.items():
-        result = results[run_key]
+    for case, source in recorded.items():
+        run_key, *part = [source] if isinstance(source, str) else source
+        result = results.get(run_key, {"outcome": "not registered",
+                                       "reason": "manifest.csv does not list it"})
         if result["outcome"] != "imported":
             raise ValueError(f"case {case} needs {run_key}, which is {result['outcome']}: "
                              f"{result['reason']}")
         run = result["record"]
-        if run["split"] != "development":
-            raise ValueError(f"case {case} uses {run_key}, which is held out")
-        seen[case] = visible(run)
-        origins[case] = {"kind": run["source_kind"], "group": run["source_group"],
-                         "source": run_key}
-    for case, (template, raw) in MADE_UP.items():
+        if run["split"] != split:
+            raise ValueError(f"case {case} is for {split}, but {run_key} is {run['split']}")
+        seen[case] = visible(part_of(run, *part) if part else run)
+        origins[case] = {
+            "kind": "derived" if part else run["source_kind"], "group": run["source_group"],
+            "source": f"{run_key}, arrivals {part[0]} to {part[1]}" if part else run_key}
+    for case, (template, raw) in made_up.items():
         seen[case] = visible(as_run(raw))
         origins[case] = {"kind": "synthetic", "group": f"synthetic/{template}", "source": template}
     return dict(sorted(seen.items())), dict(sorted(origins.items()))
+
+
+def count_sources(origins):
+    """Count cases and independent sources separately. Several cases may share one source."""
+    made_up = [origin["group"] for origin in origins if origin["kind"] == "synthetic"]
+    recorded = [origin["group"] for origin in origins if origin["kind"] != "synthetic"]
+    return (f"{len(recorded)} recorded in {len(set(recorded))} board boots, "
+            f"{len(made_up)} made up from {len(set(made_up))} templates")
 
 
 def to_json(seen):
@@ -80,26 +109,28 @@ def to_json(seen):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--output", type=Path, default=CASES, help="file to write")
+    cli.add_argument("--held-out", action="store_true", help="build the final evaluation cases")
+    cli.add_argument("--output", type=Path, help="file to write")
     args = cli.parse_args(argv)
+    if args.held_out:
+        import held_out  # Only on request, so that nothing else depends on that folder.
+        sources, default = (held_out.RECORDED, held_out.MADE_UP, "held_out"), held_out.CASES
+    else:
+        sources, default = (), CASES
+    output = args.output or default
     try:
-        seen, origins = build_cases()
+        seen, origins = build_cases(*sources)
     except ValueError as error:
         print(f"No file was written: {error}")
         return 1
     for case, origin in origins.items():
         print(f"{case}  {origin['kind']:<10} {origin['group']:<30} {origin['source']}")
-    groups = {kind: [origin["group"] for origin in origins.values()
-                     if (origin["kind"] == "hardware") == (kind == "recorded")]
-              for kind in ("recorded", "made up")}
-    print(f"\n{len(seen)} cases: {len(groups['recorded'])} recorded in "
-          f"{len(set(groups['recorded']))} board boots, {len(groups['made up'])} made up from "
-          f"{len(set(groups['made up']))} templates")
+    print(f"\n{len(seen)} cases: {count_sources(origins.values())}")
     text = to_json(seen)
-    if args.output.exists() and args.output.read_text(encoding="utf-8") != text:
-        print(f"Conflict: {args.output.name} holds different cases. It was left unchanged.")
+    if output.exists() and output.read_text(encoding="utf-8") != text:
+        print(f"Conflict: {output.name} holds different cases. It was left unchanged.")
         return 1
-    args.output.write_text(text, encoding="utf-8")
+    output.write_text(text, encoding="utf-8")
     return 0
 
 

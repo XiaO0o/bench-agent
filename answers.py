@@ -15,7 +15,8 @@ FINDINGS = {
     "restarted": "The board restarted during the recording.",
     "no_bytes": "Nothing was received.",
     "no_frame": "Bytes were received, but they hold no valid frame.",
-    "damaged": "A frame arrived with a wrong header or checksum.",
+    "damaged": "A frame arrived with a wrong header or checksum, right where a number "
+               "was skipped.",
     "cut_off": "Less than one frame is left over at the start or the end.",
     "stray_bytes": "Bytes that do not look like a frame lie between two frames.",
 }
