@@ -1,4 +1,4 @@
-"""Acceptance checks for Exercise 1. The gap checks fail until choose() has its first rule."""
+"""Checks for the first rule in choose(), with ask() replaced so no keyboard is needed."""
 
 import io
 import unittest

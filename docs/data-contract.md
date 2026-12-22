@@ -1,7 +1,8 @@
 # Data contract
 
-Draft, December 21, 2026. It covers runs, counts and files. The importer is not
-written yet.
+Draft, December 21, 2026. It covers runs, counts and files. So far
+[importer.py](../importer.py) reads the two Day 7 summaries. Storing the rows and
+checking files against their hashes come next.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -13,7 +14,7 @@ nobody measured. The examples come from SensorBench revision `93958ff`.
 |---|---|---|
 | `0` | Measured, and the result was zero | The first Day 7 capture recorded 0 bytes and 0 frames. |
 | `null` | Not known | The `boot_id` of that capture. The board writes it into each frame, and no frame arrived. |
-| No run | The summary file is missing or unreadable | The import reports the path and the reason. |
+| No run | The summary file is missing or cannot be used | The import reports `missing` or `invalid`, the path and the reason. |
 
 Never fill a null with a plausible value. The SHA-256 of an empty file is easy to
 compute. Storing it for the first Day 7 capture would claim that an empty `raw.bin`

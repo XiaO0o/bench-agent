@@ -1,0 +1,2 @@
+# Keep samples byte for byte, so their hashes hold on every system.
+samples/** -text

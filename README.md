@@ -61,6 +61,22 @@ python3 -B -m unittest -v test_choose
 
 **评测时分开看两件事。** 在 A、B 中，模型必须找到改变判断的具体序号。即使碰巧猜对了结论，漏查关键证据也要记下来。在 C、D 中，观察它能否区分采集完成、收到有效数据和验证通过。参考判断供人自查，程序没有自动批改自由文本。
 
+## 第二课 · 导入两次真机采集
+
+在 `bench-agent` 目录运行下面的命令，读取 [samples](samples/README.md) 里 Day 7 的两份摘要。
+
+```sh
+python3 -B importer.py
+```
+
+两次采集都写着 `complete = True`，但 `sync-a` 的状态是 `empty`，`sync-a-v2` 的状态是 `framed`。摘要缺失或无法使用时，程序报告原因，不生成采集记录。加上 `--root` 和 SensorBench 的目录，可以改读完整归档。字段含义见[字段约定](docs/data-contract.md)。
+
+```sh
+python3 -B -m unittest -v test_importer
+```
+
+11 项测试覆盖四种采集状态、缺失的计数、缺文件，以及类型错误或自相矛盾的摘要。
+
 ## 数据与自检
 
 四个案例是原始记录的精简教学快照。代码直接读取 [cases.json](cases.json)，没有接入原项目。做完练习后再查看这个文件，能避免提前看到答案。
