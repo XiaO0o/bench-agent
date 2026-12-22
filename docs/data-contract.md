@@ -1,8 +1,9 @@
 # Data contract
 
 Draft, December 21, 2026. It covers runs, counts and files. So far
-[importer.py](../importer.py) reads the two Day 7 summaries. Storing the rows and
-checking files against their hashes come next.
+[manifest.py](../manifest.py) registers the files of all 23 captures, and
+[importer.py](../importer.py) reads the Day 7 and Day 8 summaries. Storing the rows
+comes next.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -31,6 +32,7 @@ One row for each recording on one connection. A reconnect starts a new run.
 | `source_kind` | text | `hardware`, `synthetic`, `replay` or `derived` |
 | `parent_run_key` | text or null | The run that a replay or derived snapshot was made from |
 | `source_group` | text | Shared by runs from one board boot or one synthetic template |
+| `split` | text | `development` or `held_out`, fixed when the run is registered |
 | `complete` | boolean or null | Whether the recorder finished normally. It says nothing about the data. |
 | `boot_id` | integer or null | Read from a decoded frame or a board reply |
 | `window_start_us`, `window_end_us` | integer or null | Measurement window in board time. The start is included, the end is not. |
@@ -44,6 +46,12 @@ Runs in one source group stay on the same side of the development and held-out
 split. A replay or derived snapshot takes the group of its parent. A run with an
 unknown boot gets a group of its own. Do not group by `boot_id` alone, because SQL
 `GROUP BY` puts every null in one group and Python treats `None == None` as true.
+
+The split goes by whole experiment days. Days 8 and 10 are held out, and Days 7, 9
+and 11 are for development. No board boot spans two days, so none ends up on both
+sides. Day 8 has the only real gap and Day 10 has healthy recordings, so a method
+that always reports a fault cannot score well. The counts of these days were known
+before the split. Held out therefore means unused for tuning, not unseen.
 
 The import works out `capture_state` from the counts and never accepts it as input.
 
@@ -84,7 +92,7 @@ import checks that `eligible + excluded` equals `max(frames - 1, 0)` and that
 
 | Field | Type | Meaning |
 |---|---|---|
-| `run_key`, `role` | text | Unique together. Roles are `summary`, `metadata`, `raw`, `samples`, `errors` and `commands`. |
+| `run_key`, `role` | text | Unique together. The roles are listed below. |
 | `path` | text or null | Relative to the configured source folder, never absolute |
 | `size_bytes` | integer or null | Size of the archived file |
 | `sha256` | text or null | Hash recorded by the source, or computed on import if the source has none |
@@ -96,6 +104,14 @@ import checks that `eligible + excluded` equals `max(frames - 1, 0)` and that
 | `present` | Yes | No | Both summary files |
 | `hash_only` | No | Yes | `samples.csv` of `sync-a-v2` |
 | `unrecorded` | No | No | Raw bytes of `sync-a` |
+
+| `role` | Holds |
+|---|---|
+| `summary`, `metadata` | What the recorder stated about the run and its setup |
+| `raw`, `commands` | Bytes received from the board and bytes sent to it |
+| `samples`, `errors` | Decoded frames and rejected bytes |
+| `replies` | Status replies of the board, for Day 9 |
+| `memory` | Board counters read over the debug probe after a Day 7 or Day 8 capture |
 
 The import rejects a file that differs from its recorded hash. Two different
 files may share a hash. The `errors.csv` files of the Day 6 replay and the Day 8
@@ -131,4 +147,4 @@ Both captures report `complete: true`. Only the counts tell them apart.
 
 - Evidence for single frames. It will keep arrival order, repeated frames, byte
   offsets, and both `seq` and `event`.
-- Questions, answer keys and the development and held-out split.
+- Questions, answer keys and the split of synthetic cases.

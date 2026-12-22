@@ -1,21 +1,17 @@
-"""Import SensorBench capture summaries from Days 6 to 8. The source folder is only read."""
+"""Import the Day 7 and Day 8 capture summaries. The source folder is only read."""
 
 import argparse
 import json
 from pathlib import Path
+
+from manifest import list_captures, read_checksums, register_file
 
 SAMPLES = Path(__file__).with_name("samples")
 FRAME_SIZE = 48
 COUNTS = ("raw_bytes", "frames", "bad_header", "bad_crc", "incomplete",
           "eligible", "excluded", "missing_seq")
 KINDS = {"serial": "hardware", "synthetic replay": "synthetic", "file replay": "replay"}
-
-# raw.bin in this folder came from the second capture. The first left no raw file.
-DAY7 = (
-    {"run_key": "day7/sync-a", "summary": "results/day7/first-attempt.json", "raw": None},
-    {"run_key": "day7/sync-a-v2", "summary": "results/day7/summary.json",
-     "raw": "results/day7/raw.bin"},
-)
+DAYS = ("day7/", "day8/")  # Later days use other summary formats.
 
 
 def capture_state(raw_bytes, frames):
@@ -40,9 +36,8 @@ def check_counts(counts):
                          f"do not match {frames} frames")
 
 
-def read_summary(path):
+def parse_summary(data):
     """Return what the summary states. Raise ValueError if it cannot be used."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not (isinstance(data, dict) and data.get("protocol") == "UART v1"
             and isinstance(data.get("source"), dict) and isinstance(data.get("counts"), dict)):
         raise ValueError("not a UART v1 capture summary")
@@ -63,13 +58,23 @@ def read_summary(path):
             "complete": data.get("complete"), "counts": counts}
 
 
-def import_run(root, entry):
-    """Import one run. A missing or unusable summary is reported, never replaced by a guess."""
-    result = {"run_key": entry["run_key"], "summary": entry["summary"]}
+def read_summary(root, path):
     try:
-        stated = read_summary(Path(root) / entry["summary"])
+        return parse_summary(json.loads((Path(root) / path).read_text(encoding="utf-8")))
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from None
+
+
+def import_run(root, run, recorded):
+    """Import one run. A missing summary or a damaged file is reported, never guessed around."""
+    result = {name: run[name] for name in ("run_key", "source_group", "split")}
+    summary = run["files"]["summary"]
+    try:
+        files = {role: register_file(root, path, recorded.get(path))
+                 for role, path in run["files"].items()}
+        stated = read_summary(root, summary)
     except FileNotFoundError:
-        return result | {"outcome": "missing", "reason": "the summary file does not exist"}
+        return result | {"outcome": "missing", "reason": f"{summary} does not exist"}
     except ValueError as error:
         return result | {"outcome": "invalid", "reason": str(error)}
 
@@ -78,17 +83,23 @@ def import_run(root, entry):
         "outcome": "imported",
         "capture_state": capture_state(counts["raw_bytes"], counts["frames"]),
         "boot_id": None,  # Carried by the frames, which this step does not read.
-        "raw": entry["raw"],
+        "files": files,
     }
 
 
+def import_all(root):
+    recorded = read_checksums(root)
+    return [import_run(root, run, recorded) for run in list_captures(root)
+            if run["run_key"].startswith(DAYS)]
+
+
 def report(run):
-    rows = [("outcome", run["outcome"]), ("summary", run["summary"])]
+    rows = [("outcome", run["outcome"]), ("split", run["split"])]
     if run["outcome"] == "imported":
-        raw = f"{run['raw']} (not checked yet)" if run["raw"] else "none recorded"
         rows += [("state", run["capture_state"]), ("complete", run["complete"]),
-                 *run["counts"].items(), ("boot_id", run["boot_id"]),
-                 ("raw file", raw)]
+                 *run["counts"].items(), ("boot_id", run["boot_id"])]
+        rows += [(role, f"{file['state']:<11} {file['path'] or ''}".rstrip())
+                 for role, file in run["files"].items()]
     else:
         rows.append(("reason", run["reason"]))
     lines = (f"  {name:<12} {'unknown' if value is None else value}" for name, value in rows)
@@ -100,7 +111,7 @@ def main(argv=None):
     cli.add_argument("--root", type=Path, default=SAMPLES,
                      help="SensorBench checkout to read instead of the bundled samples")
     root = cli.parse_args(argv).root
-    runs = [import_run(root, entry) for entry in DAY7]
+    runs = import_all(root)
     print("\n\n".join(report(run) for run in runs))
     return 0 if all(run["outcome"] == "imported" for run in runs) else 1
 

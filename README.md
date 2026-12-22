@@ -61,21 +61,37 @@ python3 -B -m unittest -v test_choose
 
 **评测时分开看两件事。** 在 A、B 中，模型必须找到改变判断的具体序号。即使碰巧猜对了结论，漏查关键证据也要记下来。在 C、D 中，观察它能否区分采集完成、收到有效数据和验证通过。参考判断供人自查，程序没有自动批改自由文本。
 
-## 第二课 · 导入两次真机采集
+## 第二课 · 导入真机采集
 
-在 `bench-agent` 目录运行下面的命令，读取 [samples](samples/README.md) 里 Day 7 的两份摘要。
+在 `bench-agent` 目录运行下面的命令，读取 [samples](samples/README.md) 里 Day 7 和 Day 8 的四份摘要。
 
 ```sh
 python3 -B importer.py
 ```
 
-两次采集都写着 `complete = True`，但 `sync-a` 的状态是 `empty`，`sync-a-v2` 的状态是 `framed`。摘要缺失或无法使用时，程序报告原因，不生成采集记录。加上 `--root` 和 SensorBench 的目录，可以改读完整归档。字段含义见[字段约定](docs/data-contract.md)。
+四次采集都写着 `complete = True`，但 `sync-a` 的状态是 `empty`，其余三次是 `framed`。有帧不等于没问题，`stress-b` 就缺了 412 个序号。摘要缺失、无法使用，或者文件被改动过时，程序报告原因，不生成采集记录。加上 `--root` 和 SensorBench 的目录，可以改读完整归档。字段含义见[字段约定](docs/data-contract.md)。
 
 ```sh
 python3 -B -m unittest -v test_importer
 ```
 
-11 项测试覆盖四种采集状态、缺失的计数、缺文件，以及类型错误或自相矛盾的摘要。
+14 项测试覆盖四种采集状态、缺失的计数、缺文件、被改动的文件，以及类型错误或自相矛盾的摘要。
+
+## 第三课 · 登记来源文件
+
+[manifest.csv](manifest.csv) 列出 23 次真机采集的 110 条文件记录，写明路径、大小、SHA-256 和状态。`split` 一列把 Day 8 和 Day 10 标为留出（`held_out`），开发规则时不使用它们。
+
+手边有完整的 SensorBench 目录时，用下面的命令重新核对。内容没变时清单保持原样。文件与记录的哈希不符，或归档与清单不一致时，程序会报告，不覆盖旧清单。
+
+```sh
+python3 -B manifest.py --root path/to/stm32-sensorbench
+```
+
+```sh
+python3 -B -m unittest -v test_manifest
+```
+
+17 项测试都不需要 SensorBench 目录。
 
 ## 数据与自检
 
