@@ -3,7 +3,8 @@
 Draft, December 22, 2026. It covers runs, counts and files.
 [manifest.py](../manifest.py) registers the files of all 23 captures,
 [importer.py](../importer.py) reads their records and [database.py](../database.py)
-keeps them in SQLite.
+keeps them in SQLite. [diagnose.py](../diagnose.py) shows the counts of one run to
+[rules.py](../rules.py) and prints the verdict.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -53,6 +54,7 @@ and 11 are for development. No board boot spans two days, so none ends up on bot
 sides. Day 8 has the only real gap and Day 10 has healthy recordings, so a method
 that always reports a fault cannot score well. The counts of these days were known
 before the split. Held out therefore means unused for tuning, not unseen.
+`diagnose.py` refuses held-out runs until the final evaluation.
 
 The import works out `capture_state` from the counts and never accepts it as input.
 
@@ -151,8 +153,40 @@ and rebuilt at any time, so it is not kept in Git.
 
 ## What a policy may see
 
-A diagnosis policy sees the question, the summary counts and the evidence it asked
-for. It never sees `run_key`, `run_id`, `source_kind`, `source_group` or a file path.
+A diagnosis policy, whether a rule or a model, sees the question, the counts below and
+the evidence it asked for. It never sees `run_key`, `run_id`, `source_kind`,
+`source_group` or a file path. Every source gets the same names, because a different
+format would give the source away.
+
+| Name | Meaning | Days 7 and 8 | Day 9 | Days 10 and 11 |
+|---|---|---|---|---|
+| `raw_bytes` | Bytes received | `raw_bytes` | Size of the raw file | Size of the raw file |
+| `frames` | Valid data frames | `frames` | `frames` | `delivered`, window |
+| `missing_seq` | Sequence numbers that were skipped | `missing_seq` | null | `missing_seq`, window |
+| `excluded` | Intervals broken by a gap, a repeat, a late frame or a restart | `excluded` | null | `excluded`, window |
+| `bad_crc` | Frames with a wrong checksum | `bad_crc` | null | `bad_crc`, session |
+| `unparsed_bytes` | Bytes outside any valid frame | `raw_bytes - 48 * frames` | null | `unparsed_bytes`, session |
+
+The last four are checks. A clean capture has 0 in each of them. The recorder of Days 7
+and 8 has error counts of its own, but they can miss damage. With 100 bytes of
+noise between two frames, or with one repeated frame, `missing_seq` and all of its error
+counts stay 0. `unparsed_bytes` catches the noise and `excluded` catches the repeat.
+
+`complete` is not passed to the rule. It says that the recorder finished normally, which
+proves nothing about the data. The report only mentions it in words.
+
+## Verdict
+
+| Verdict | First rule that applies | Rests on |
+|---|---|---|
+| `anomaly` | A check is above 0 | Those checks |
+| `inconclusive` | `frames` is 0 or null | `raw_bytes` and `frames` |
+| `inconclusive` | A check is null | Those checks |
+| `no_anomaly` | None of the above | `frames` and all four checks |
+
+`anomaly` means that something needs an explanation. It does not name a cause.
+`no_anomaly` covers what lies between the first and the last frame received. It says
+nothing about timing, or about frames lost before the first or after the last one.
 
 ## Example
 
@@ -173,4 +207,6 @@ Both captures report `complete: true`. Only the counts tell them apart.
 
 - Evidence for single frames. It will keep arrival order, repeated frames, byte
   offsets, and both `seq` and `event`.
+- The counts that the board keeps itself, such as `dropped`. They are stored, but no rule
+  uses them yet.
 - Questions, answer keys and the split of synthetic cases.
