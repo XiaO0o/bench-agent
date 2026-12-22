@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
+from evidence import PLACES, visible_counts
 from manifest import MANIFEST, load_manifest, register_file
+from sensorbench.decoder import FRAME_SIZE
 
 SAMPLES = Path(__file__).with_name("samples")
-FRAME_SIZE = 48
+EVIDENCE = Path(__file__).with_name("evidence.json")
 KINDS = {"serial": "hardware", "synthetic replay": "synthetic", "file replay": "replay"}
 
 # Counts keep the names their source uses.
@@ -140,6 +142,42 @@ def describe(run, documents):
             "files": run["files"], "counts": counts}
 
 
+def add_evidence(record, decoded):
+    """Attach what decode.py found in the raw bytes. Refuse it if the source says otherwise."""
+    if decoded is None:
+        if record["capture_state"] != "empty":
+            raise ValueError("evidence.json has nothing for this capture, run decode.py first")
+        return record | {"sequence": [], "errors": []}
+    if decoded["raw_sha256"] != record["files"]["raw"]["sha256"]:
+        raise ValueError("evidence.json was decoded from a different raw file")
+    if (sum(part["last_seq"] - part["first_seq"] + 1 for part in decoded["sequence"]),
+            sum(part["size"] for part in decoded["errors"])) != (
+            decoded["counts"]["frames"], decoded["counts"]["unparsed_bytes"]):
+        raise ValueError("the parts in evidence.json do not add up to its counts")
+
+    counts = dict(record["counts"])
+    repeats = counts.get(("window", "duplicates"), {}).get("value") or 0
+    for name, seen in visible_counts(record).items():
+        stated, found = seen["value"], decoded["counts"].get(name)
+        if name == "frames" and stated is not None:
+            stated += repeats  # delivered leaves them out.
+        if found is None or stated == found:
+            continue
+        if stated is not None:
+            raise ValueError(f"the source states {stated} for {name}, but its bytes give {found}")
+        if name != "frames":  # The source never made this check, but its bytes still show it.
+            key = next((key for key in PLACES[name] if key in counts), ("capture", name))
+            counts[key] = {"value": found, "role": "raw", "pointer": f"decoded.{name}"}
+
+    boots = {part["boot_id"] for part in decoded["sequence"]}
+    if record["boot_id"] is not None and boots - {record["boot_id"]}:
+        raise ValueError("the source and its bytes name different board boots")
+    if record["boot_id"] is None and len(boots) == 1:
+        record = record | {"boot_id": boots.pop()}
+    return record | {"counts": counts, "sequence": decoded["sequence"],
+                     "errors": decoded["errors"]}
+
+
 def read_documents(root, run):
     """Load the JSON files of a run. Refuse any file that no longer matches the manifest."""
     documents = {"raw": run["files"]["raw"]}
@@ -156,7 +194,7 @@ def read_documents(root, run):
     return documents
 
 
-def import_run(root, run):
+def import_run(root, run, evidence=None):
     """Return the record of one run, or the reason why there is none. Never guess."""
     result = {"run_key": run["run_key"]}
     try:
@@ -166,11 +204,16 @@ def import_run(root, run):
     except ValueError as error:
         return result | {"outcome": "invalid", "reason": str(error)}
     try:
-        return result | {"outcome": "imported", "record": describe(run, documents)}
+        record = describe(run, documents)
+        if evidence is not None:
+            record = add_evidence(record, evidence.get(run["run_key"]))
+        return result | {"outcome": "imported", "record": record}
     except ValueError as error:
         path = run["files"]["summary"]["path"]
         return result | {"outcome": "invalid", "reason": f"{path}: {error}"}
 
 
-def import_all(root=SAMPLES, manifest=MANIFEST):
-    return [import_run(root, run) for run in load_manifest(manifest)]
+def import_all(root=SAMPLES, manifest=MANIFEST, evidence=EVIDENCE):
+    """Read every registered capture. Without evidence the records hold no sequence or errors."""
+    decoded = None if evidence is None else json.loads(Path(evidence).read_text(encoding="utf-8"))
+    return [import_run(root, run, decoded) for run in load_manifest(manifest)]

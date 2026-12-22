@@ -1,2 +1,3 @@
-# Keep samples byte for byte, so their hashes hold on every system.
+# Keep these byte for byte, so their hashes hold on every system.
 samples/** -text
+sensorbench/** -text

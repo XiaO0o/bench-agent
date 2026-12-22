@@ -10,8 +10,8 @@ from functools import reduce
 from hashlib import sha256
 from pathlib import Path
 
-from importer import (SAMPLES, capture_state, describe, import_all, import_run,
-                      read_documents)
+from importer import (EVIDENCE, SAMPLES, add_evidence, capture_state, describe, import_all,
+                      import_run, read_documents)
 from manifest import load_manifest
 
 EMPTY = "results/day7/first-attempt.json"
@@ -85,16 +85,26 @@ class SampleTests(unittest.TestCase):
     def test_day9_connections_leave_unknown_what_nobody_stated(self):
         reopened = self.records["day9/a-reopen"]
         self.assertEqual((reopened["run_id"], reopened["complete"]), (None, None))
-        self.assertNotIn(("capture", "missing_seq"), reopened["counts"])
         self.assertEqual(self.value("day9/a-reopen", "capture", "frames"), 15)
         self.assertEqual(self.value("day9/a-reopen", "boot", "reads"), 105)
 
+    def test_the_bytes_fill_in_what_the_source_never_counted(self):
+        place = "capture", "missing_seq"
+        stated = import_run(SAMPLES, RUNS["day9/a-reopen"])["record"]
+        self.assertNotIn(place, stated["counts"])
+        self.assertNotIn("sequence", stated)
+        self.assertEqual(self.records["day9/a-reopen"]["counts"][place],
+                         {"value": 0, "role": "raw", "pointer": "decoded.missing_seq"})
+
     def test_every_count_is_found_at_the_place_it_names(self):
+        evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
         for key, record in self.records.items():
             for (scope, name), count in record["counts"].items():
                 file = record["files"][count["role"]]
-                document = file if count["role"] == "raw" else json.loads(
-                    (SAMPLES / file["path"]).read_text(encoding="utf-8"))
+                if count["role"] == "raw":
+                    document = file | {"decoded": evidence[key]["counts"]}
+                else:
+                    document = json.loads((SAMPLES / file["path"]).read_text(encoding="utf-8"))
                 found = reduce(lambda part, step: part[int(step) if step.isdigit() else step],
                                count["pointer"].split("."), document)
                 self.assertEqual(found, count["value"], (key, scope, name))
@@ -105,7 +115,7 @@ class SampleTests(unittest.TestCase):
             if record["boot_id"] is not None:
                 boots[record["source_group"]].add(record["boot_id"])
                 groups[record["boot_id"]].add(record["source_group"])
-        self.assertEqual(len(boots), 5)  # Days 7 and 8 name their boot only in the frames.
+        self.assertEqual(len(boots), 8)  # Only the empty capture leaves its boot unknown.
         self.assertTrue(all(len(found) == 1 for found in [*boots.values(), *groups.values()]))
 
 
@@ -145,6 +155,68 @@ class DescribeTests(unittest.TestCase):
             with self.subTest(run_key=run_key, place=place, value=value):
                 with self.assertRaises(ValueError):
                     self.describe(run_key, place, value)
+
+
+class EvidenceTests(unittest.TestCase):
+    """What decode.py found must fit what the source states, or the capture is refused."""
+
+    def test_evidence_that_does_not_fit_is_refused(self):
+        framed, long = "day7/sync-a-v2", "day11/03-b-52hz"
+        for run_key, change, reason in [
+            (framed, lambda all, one: all.pop(framed), "run decode.py first"),
+            (framed, lambda all, one: one.update(raw_sha256="0" * 64), "a different raw file"),
+            (framed, lambda all, one: one["sequence"].clear(), "do not add up"),
+            (framed, lambda all, one: one["errors"].clear(), "do not add up"),
+            (framed, lambda all, one: one["counts"].update(missing_seq=5),
+             "the source states 0 for missing_seq, but its bytes give 5"),
+            (long, lambda all, one: one["counts"].update(bad_crc=1), "0 for bad_crc"),
+            (long, lambda all, one: one["sequence"][0].update(boot_id=1), "different board boots"),
+        ]:
+            with self.subTest(run=run_key, reason=reason):
+                evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))
+                change(evidence, evidence[run_key])
+                result = import_run(SAMPLES, RUNS[run_key], evidence)
+                self.assertEqual(result["outcome"], "invalid")
+                self.assertIn(reason, result["reason"])
+
+    def long_run(self):
+        run_key = "day11/03-b-52hz"
+        evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))[run_key]
+        return import_run(SAMPLES, RUNS[run_key])["record"], evidence
+
+    def test_repeats_are_added_to_the_delivered_frames(self):
+        record, decoded = self.long_run()
+        record["counts"]["window", "duplicates"]["value"] = 1
+        with self.assertRaisesRegex(ValueError, "99466 for frames, but its bytes give 99465"):
+            add_evidence(record, decoded)
+        decoded["counts"]["frames"] += 1
+        decoded["sequence"].append(decoded["sequence"][0] | {"first_seq": 183664})
+        self.assertEqual(add_evidence(record, decoded)["sequence"], decoded["sequence"])
+
+    def test_a_filled_in_count_takes_the_place_of_the_unknown_one(self):
+        record, decoded = self.long_run()
+        record["counts"]["window", "missing_seq"]["value"] = None
+        counts = add_evidence(record, decoded)["counts"]
+        self.assertEqual(counts["window", "missing_seq"],
+                         {"value": 0, "role": "raw", "pointer": "decoded.missing_seq"})
+        self.assertNotIn(("capture", "missing_seq"), counts)
+
+    def test_an_unknown_number_of_frames_stays_unknown(self):
+        record, decoded = self.long_run()
+        for name in ("duplicates", "delivered"):
+            record["counts"]["window", name]["value"] = None
+            counts = add_evidence(record, decoded)["counts"]
+            self.assertIsNone(counts["window", name]["value"])
+
+    def test_a_connection_without_frames_keeps_the_boot_of_its_replies(self):
+        record, decoded = self.long_run()
+        record["counts"]["window", "delivered"]["value"] = decoded["counts"]["frames"] = 0
+        decoded["sequence"].clear()
+        self.assertEqual(add_evidence(record, decoded)["boot_id"], record["boot_id"])
+
+    def test_the_empty_capture_needs_no_evidence(self):
+        record = import_run(SAMPLES, RUNS["day7/sync-a"], {})["record"]
+        self.assertEqual((record["sequence"], record["errors"]), ([], []))
 
 
 class FileTests(unittest.TestCase):

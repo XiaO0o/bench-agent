@@ -1,10 +1,11 @@
 # Data contract
 
-Draft, December 22, 2026. It covers runs, counts and files.
-[manifest.py](../manifest.py) registers the files of all 23 captures,
-[importer.py](../importer.py) reads their records and [database.py](../database.py)
-keeps them in SQLite. [diagnose.py](../diagnose.py) shows the counts of one run to
-[rules.py](../rules.py) and prints the verdict.
+Draft, December 22, 2026. It covers runs, counts, files and evidence.
+[manifest.py](../manifest.py) registers the files of all 23 captures and
+[decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
+both against the source records, and [database.py](../database.py) keeps the result in
+SQLite. [diagnose.py](../diagnose.py) shows the counts of one run to
+[rules.py](../rules.py) and prints the verdict with its evidence.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -95,6 +96,11 @@ Counts keep the name their source uses. `frames` counts every valid data frame,
 repeats included. `delivered` in Days 10 and 11 leaves repeats out. A pointer lists the
 steps into the file, so `snapshots.3.reads` is `reads` in the fourth status reply.
 
+If the source leaves out one of the four checks listed under
+[What a policy may see](#what-a-policy-may-see), the import takes it from the decoded bytes.
+Its role is then `raw` and its pointer starts with `decoded`, such as `decoded.missing_seq`.
+The Day 9 summaries, for example, count no gaps. An omitted `raw_bytes` or `frames` stays null.
+
 The import refuses a source whose numbers contradict each other:
 
 - `raw_bytes` is at least 48 for each data frame.
@@ -102,6 +108,8 @@ The import refuses a source whose numbers contradict each other:
 - `eligible + excluded` is one less than the number of frames that arrived, or 0 if
   none did. Repeats are added to `delivered` first.
 - The setup file and the summary of a Day 10 or 11 run agree on `variant` and `load`.
+- The boot and the counts a policy may see equal what the raw bytes give, wherever the
+  source states them.
 
 ## File
 
@@ -137,35 +145,83 @@ bundled samples. The import refuses a file that differs from its hash in the man
 Two different files may share a hash. The `errors.csv` files of the Day 6 replay and the Day 8
 overload run both contain only a header line.
 
+## Evidence
+
+[decode.py](../decode.py) reads every archived raw file once and writes
+[evidence.json](../evidence.json). Later steps need neither the raw files nor SensorBench,
+which matters because raw files stay out of this repository. The decoder in
+[sensorbench/](../sensorbench/__init__.py) is an unchanged copy, checked by its hash.
+
+The table `sequence` has one row for each segment. A segment is a stretch of consecutive
+numbers from one board boot, in the order they arrived.
+
+| Field | Meaning |
+|---|---|
+| `position` | Place of its first frame in the order of arrival, counted from 1 |
+| `boot_id` | Board boot named in its frames. A restart always begins a new segment. |
+| `first_seq`, `last_seq` | First and last number |
+| `event` | The decoder's label for its first frame only, such as `gap:1` or `late` |
+| `offset` | Byte offset of its first frame in the raw file |
+| `start_us`, `end_us` | Board time of its first and last frame, in microseconds |
+
+Nothing is sorted and no repeat is dropped, so every arrival can be restored. The arrivals
+42, 43, 45, 45, 44, 46, 47 become the segments 42–43, 45, 45, 44 and 46–47. The last Day 11
+run has 99,465 frames and needs one row.
+
+To find out whether a skipped number arrived later, compare the numbers. The label is not
+enough. If the fifth arrival above were 43 instead of 44, the decoder would call it `late` too.
+
+If a run has a measurement window, only its frames are listed and positions start there.
+Errors have no board time, so they always cover the whole raw file.
+
+The table `errors` has one row for each range of bytes outside a valid record.
+
+| Field | Meaning |
+|---|---|
+| `offset`, `size` | First byte of the range in the raw file, and its length in bytes |
+| `reason` | `bad_header`, `bad_crc` or `incomplete` from the decoder, or `no_header` |
+| `preview` | At most the first 8 bytes, in hex |
+
+The decoder silently skips bytes that do not look like the start of a record. They are
+listed here as `no_header`.
+
+Fewer than 48 leftover bytes at the start or the end fit a recording that began or stopped
+in the middle of a frame. They do not prove that a frame was lost. In `day7/sync-a-v2` the
+only leftover byte is the last one, `A5` at offset 39744. Every frame begins with `A5`.
+
+`decode.py` stops if the board clock runs backwards or a number jumps by half its range,
+because a segment could not show it. No capture so far contains either.
+
 ## Importing again
 
 | Outcome | When | What happens |
 |---|---|---|
-| `new` | The run is not stored yet | It is stored with its files and counts in one transaction. |
+| `new` | The run is not stored yet | It is stored with its files, counts and evidence in one transaction. |
 | `unchanged` | The run is stored and every value is the same | Nothing is written, not even to the log. |
 | `conflict` | The run is stored and at least one value differs | The stored rows stay. The log lists each difference. |
-| `invalid` | A file differs from the manifest, or its numbers contradict each other | Nothing is stored. The log keeps the path and the reason. |
+| `invalid` | A file differs from the manifest, or its numbers contradict each other or the raw bytes | Nothing is stored. The log keeps the path and the reason. |
 | `missing` | The summary or the setup file is not there | Nothing is stored. The log keeps the path. |
 
-Rebuilding from the same manifest gives the same rows, with or without the full
-archive. Only the times in the table `import_log` differ. The database can be deleted
-and rebuilt at any time, so it is not kept in Git.
+Rebuilding from the same manifest and evidence gives the same rows, with or without the
+full archive. Only the times in the table `import_log` differ. The database can be deleted
+and rebuilt at any time, so it is not kept in Git. A database with the tables of an older
+version is refused and has to be rebuilt.
 
 ## What a policy may see
 
 A diagnosis policy, whether a rule or a model, sees the question, the counts below and
 the evidence it asked for. It never sees `run_key`, `run_id`, `source_kind`,
 `source_group` or a file path. Every source gets the same names, because a different
-format would give the source away.
+format would give the source away. [evidence.py](../evidence.py) builds this view.
 
 | Name | Meaning | Days 7 and 8 | Day 9 | Days 10 and 11 |
 |---|---|---|---|---|
 | `raw_bytes` | Bytes received | `raw_bytes` | Size of the raw file | Size of the raw file |
 | `frames` | Valid data frames | `frames` | `frames` | `delivered`, window |
-| `missing_seq` | Sequence numbers that were skipped | `missing_seq` | null | `missing_seq`, window |
-| `excluded` | Intervals broken by a gap, a repeat, a late frame or a restart | `excluded` | null | `excluded`, window |
-| `bad_crc` | Frames with a wrong checksum | `bad_crc` | null | `bad_crc`, session |
-| `unparsed_bytes` | Bytes outside any valid frame | `raw_bytes - 48 * frames` | null | `unparsed_bytes`, session |
+| `missing_seq` | Sequence numbers that were skipped | `missing_seq` | Decoded | `missing_seq`, window |
+| `excluded` | Intervals broken by a gap, a repeat, a late frame or a restart | `excluded` | Decoded | `excluded`, window |
+| `bad_crc` | Frames with a wrong checksum | `bad_crc` | Decoded | `bad_crc`, session |
+| `unparsed_bytes` | Bytes outside any valid frame | `raw_bytes - 48 * frames` | Decoded | `unparsed_bytes`, session |
 
 The last four are checks. A clean capture has 0 in each of them. The recorder of Days 7
 and 8 has error counts of its own, but they can miss damage. With 100 bytes of
@@ -174,6 +230,16 @@ counts stay 0. `unparsed_bytes` catches the noise and `excluded` catches the rep
 
 `complete` is not passed to the rule. It says that the recorder finished normally, which
 proves nothing about the data. The report only mentions it in words.
+
+A policy can ask for two kinds of evidence. Both come in the same format for every source.
+
+| Query | Returns for each row |
+|---|---|
+| `sequence` | `boot`, `position`, `first`, `last` |
+| `errors` | `offset`, `size`, `reason`, `preview` |
+
+`boot` counts the board boots from 1, so a restart shows but the board does not. The label
+`event` is left out, because it can mislead.
 
 ## Verdict
 
@@ -196,7 +262,9 @@ nothing about timing, or about frames lost before the first or after the last on
 | `raw_bytes` | 39,745 | 0 |
 | `frames` | 828 | 0 |
 | `capture_state` | `framed` | `empty` |
-| `boot_id` | null until `raw.bin` is decoded, then 1921926417 | null |
+| `boot_id` | 1921926417, read from its frames | null |
+| `sequence` | One segment, 941 to 1768 | None |
+| `errors` | 1 byte at offset 39744, `A5` | None |
 | `summary` file | `present`, `7f7866b9…` | `present`, `ebe55019…` |
 | `raw` file | `verified`, `d11bf89d…` | `unrecorded`, null |
 | `samples` and `errors` files | `hash_only` | `unrecorded`, null |
@@ -205,8 +273,7 @@ Both captures report `complete: true`. Only the counts tell them apart.
 
 ## Not covered yet
 
-- Evidence for single frames. It will keep arrival order, repeated frames, byte
-  offsets, and both `seq` and `event`.
 - The counts that the board keeps itself, such as `dropped`. They are stored, but no rule
   uses them yet.
+- Time between frames. Each segment keeps its start and end, but no rule looks at them.
 - Questions, answer keys and the split of synthetic cases.

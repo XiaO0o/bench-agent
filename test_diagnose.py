@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import database
-from diagnose import PLACES, main, report, visible_counts
+from diagnose import main, report
 from importer import import_all
 from rules import CHECKS, judge
 
@@ -55,62 +55,13 @@ class JudgeTests(unittest.TestCase):
         self.check({"raw_bytes": None, "frames": None}, "inconclusive", ["raw_bytes", "frames"])
 
 
-class VisibleCountsTests(unittest.TestCase):
-    def values(self, run):
-        return {name: entry["value"] for name, entry in visible_counts(run).items()}
-
-    def test_every_source_gets_the_same_names(self):
-        for key, run in RUNS.items():
-            with self.subTest(run=key):
-                self.assertEqual(list(visible_counts(run)), ["raw_bytes", "frames", *CHECKS])
-
-    def test_no_source_states_a_number_twice(self):
-        for key, run in RUNS.items():
-            for name, keys in PLACES.items():
-                with self.subTest(run=key, name=name):
-                    self.assertLessEqual(sum(place in run["counts"] for place in keys), 1)
-
-    def test_the_last_byte_of_the_second_capture_is_left_over(self):
-        seen = visible_counts(RUNS["day7/sync-a-v2"])
-        self.assertEqual(seen["unparsed_bytes"]["value"], 39745 - 48 * 828)
-        self.assertEqual(seen["unparsed_bytes"]["place"], "raw_bytes - 48 * frames")
-
-    def test_noise_between_frames_is_left_over(self):
-        # The recorder skips such bytes, so all of its own error counts stay 0.
-        run = deepcopy(RUNS["day7/sync-a-v2"])
-        run["counts"]["capture", "raw_bytes"]["value"] = 48 * 828 + 100
-        run["counts"]["capture", "incomplete"]["value"] = 0
-        self.assertEqual(self.values(run)["unparsed_bytes"], 100)
-
-    def test_leftover_bytes_stay_unknown_without_a_byte_count(self):
-        run = deepcopy(RUNS["day7/sync-a-v2"])
-        run["counts"]["capture", "raw_bytes"]["value"] = None
-        self.assertIsNone(self.values(run)["unparsed_bytes"])
-
-    def test_replies_are_not_mistaken_for_leftover_bytes(self):
-        # 3504 bytes hold 61 frames and 12 replies. Nobody counted what was left.
-        self.assertEqual(self.values(RUNS["day9/a-first"]),
-                         {"raw_bytes": 3504, "frames": 61} | dict.fromkeys(CHECKS))
-
-    def test_each_number_keeps_its_scope_and_place(self):
-        seen = visible_counts(RUNS["day11/03-b-52hz"])
-        self.assertEqual({name: (entry["value"], entry["scope"], entry["place"])
-                          for name, entry in seen.items()}, {
-            "raw_bytes": (4791744, "capture", "raw: size_bytes"),
-            "frames": (99465, "window", "summary: metrics.delivered"),
-            "missing_seq": (0, "window", "summary: metrics.missing_seq"),
-            "excluded": (0, "window", "summary: metrics.excluded"),
-            "bad_crc": (0, "session", "summary: session_bad_crc"),
-            "unparsed_bytes": (0, "session", "summary: session_unparsed_bytes")})
-
-
 class ReportTests(unittest.TestCase):
     def test_development_captures(self):
         verdicts = {key: report(run).splitlines()[2].split()[-1] for key, run in RUNS.items()}
         self.assertEqual(verdicts, {
             "day7/sync-a": "inconclusive", "day7/sync-a-v2": "anomaly",
-            "day9/a-first": "inconclusive", "day9/a-reopen": "inconclusive",
-            "day9/b-first": "inconclusive", "day9/b-reopen": "inconclusive",
+            "day9/a-first": "no_anomaly", "day9/a-reopen": "anomaly",
+            "day9/b-first": "no_anomaly", "day9/b-reopen": "anomaly",
             "day11/01-b-26hz": "no_anomaly", "day11/02-b-104hz": "no_anomaly",
             "day11/03-b-52hz": "no_anomaly"})
 
@@ -120,6 +71,8 @@ class ReportTests(unittest.TestCase):
                      "That is not enough to show that the link works.",
                      "proof that the board was sending",
                      "* raw_bytes 0 capture summary: counts.raw_bytes",
+                     "Evidence none, because no bytes arrived",
+                     "raw: never archived",
                      "summary: results/day7/first-attempt.json",
                      RUNS["day7/sync-a"]["files"]["summary"]["sha256"]]:
             with self.subTest(part=part):
@@ -129,16 +82,62 @@ class ReportTests(unittest.TestCase):
         text = " ".join(report(RUNS["day7/sync-a-v2"]).split())
         self.assertIn("828 valid frames arrived. Not every check is 0: "
                       "unparsed_bytes = 1 (bytes outside any valid frame).", text)
-        self.assertIn("- the position and content of the bytes that could not be read", text)
+        self.assertIn("sequence arrival 1 number 941 to 1768, 828 frames, from byte 0 ", text)
+        self.assertIn("errors byte 39744 1 byte at the end, incomplete: A5 ", text)
+        self.assertIn("do not prove that one was lost", text)
+        self.assertNotIn("Still needed", text)
         self.assertIn("* unparsed_bytes 1 capture raw_bytes - 48 * frames", text)
         self.assertEqual(text.count("*"), 3)  # One mark, the legend and the formula.
         self.assertIn("results/day7/summary.json", text)
+        self.assertIn("results/day7/raw.bin", text)
         self.assertNotIn("not enough to show that the link works", text)
 
+    def test_only_a_cut_off_frame_is_excused(self):
+        for change, excused in [
+            ({"offset": 0, "size": 47}, True),
+            ({"offset": 0, "size": 48}, False),  # A whole frame fits in here.
+            ({"offset": 39745 - 47, "size": 47}, True),
+            ({"offset": 39745 - 48, "size": 48}, False),
+            ({"offset": 4800, "size": 1}, False),  # Between two frames.
+        ]:
+            with self.subTest(change):
+                run = deepcopy(RUNS["day7/sync-a-v2"])
+                run["errors"][0].update(change)
+                self.assertEqual("do not prove that one was lost" in " ".join(report(run).split()),
+                                 excused)
+
+    def test_a_gap_or_damage_elsewhere_is_never_excused(self):
+        gap, noise = deepcopy(RUNS["day7/sync-a-v2"]), deepcopy(RUNS["day7/sync-a-v2"])
+        gap["counts"]["capture", "missing_seq"]["value"] = 1
+        noise["errors"].insert(0, noise["errors"][0] | {"offset": 4800})
+        for name, run in (("gap", gap), ("noise", noise)):
+            with self.subTest(name):
+                self.assertNotIn("do not prove", " ".join(report(run).split()))
+
+    def test_leftover_bytes_are_located_without_a_byte_count(self):
+        run = deepcopy(RUNS["day7/sync-a-v2"])
+        run["counts"]["capture", "raw_bytes"]["value"] = None
+        run["counts"]["capture", "unparsed_bytes"] = {"value": 1, "role": "raw",
+                                                      "pointer": "decoded.unparsed_bytes"}
+        text = " ".join(report(run).split())
+        self.assertIn("byte 39744 1 byte at the end, incomplete: A5 ", text)
+        self.assertIn("do not prove that one was lost", text)
+
+    def test_a_long_list_is_cut_and_says_so(self):
+        run = deepcopy(RUNS["day7/sync-a-v2"])
+        run["sequence"] = [run["sequence"][0] | {"position": number} for number in range(1, 15)]
+        lines = report(run).splitlines()
+        self.assertEqual(sum(line.startswith("    arrival") for line in lines), 10)
+        self.assertIn("    ... and 4 more", lines)
+
     def test_unknown_checks_are_named(self):
-        text = " ".join(report(RUNS["day9/a-first"]).split())
-        self.assertIn("nobody counted missing_seq, excluded, bad_crc, unparsed_bytes.", text)
+        run = deepcopy(RUNS["day9/a-first"])
+        for name in ("missing_seq", "bad_crc"):
+            del run["counts"]["capture", name]
+        text = " ".join(report(run).split())
+        self.assertIn("nobody counted missing_seq, bad_crc.", text)
         self.assertIn("* missing_seq unknown not stated by the source", text)
+        self.assertIn("- the position and content of the bytes that could not be read", text)
 
     def test_a_clean_window_keeps_its_limits(self):
         text = " ".join(report(RUNS["day11/03-b-52hz"]).split())

@@ -2,7 +2,8 @@
 
 Byte-for-byte copies from [stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench)
 at revision `93958ff`, under the same relative paths. They let the database be
-built without that repository. Raw serial bytes are not included.
+built without that repository. Raw serial bytes are not included. What was decoded from
+them is in [evidence.json](../evidence.json).
 
 | Folder | Captures | Records | Use |
 |---|---|---|---|

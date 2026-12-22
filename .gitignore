@@ -7,5 +7,5 @@ __pycache__/
 CLAUDE.md
 Claude-Start.txt
 
-# Built from the manifest and the samples.
+# Built from the manifest, the samples and the decoded evidence.
 *.db

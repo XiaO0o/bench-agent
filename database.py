@@ -10,8 +10,10 @@ from importer import SAMPLES, import_all
 from manifest import MANIFEST
 
 DATABASE = Path(__file__).with_name("bench.db")
+VERSION = 2  # Raise this when the tables change.
+PARTS = ("files", "counts", "sequence", "errors")  # Each has a table of its own.
 
-# The primary keys stop a run, a file or a count from being stored twice.
+# The primary keys stop a run, or a part of one, from being stored twice.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     run_key TEXT PRIMARY KEY,
@@ -50,6 +52,28 @@ CREATE TABLE IF NOT EXISTS counts (
     PRIMARY KEY (run_key, scope, name)
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS sequence (
+    run_key TEXT NOT NULL REFERENCES runs,
+    position INTEGER NOT NULL,
+    boot_id INTEGER NOT NULL,
+    first_seq INTEGER NOT NULL,
+    last_seq INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    offset INTEGER NOT NULL,
+    start_us INTEGER NOT NULL,
+    end_us INTEGER NOT NULL,
+    PRIMARY KEY (run_key, position)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS errors (
+    run_key TEXT NOT NULL REFERENCES runs,
+    offset INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    preview TEXT NOT NULL,
+    PRIMARY KEY (run_key, offset)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS import_log (
     at TEXT NOT NULL,
     run_key TEXT NOT NULL,
@@ -75,9 +99,14 @@ ORDER BY MIN(runs.rowid)
 
 def open_database(path=DATABASE):
     db = sqlite3.connect(path)
+    version, = db.execute("PRAGMA user_version").fetchone()
+    if version != VERSION and db.execute("SELECT 1 FROM sqlite_master").fetchone():
+        db.close()
+        raise SystemExit(f"{Path(path).name} has the tables of an older version. "
+                         "Delete it and import again.")
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
-    db.executescript(SCHEMA)
+    db.executescript(f"{SCHEMA} PRAGMA user_version = {VERSION};")
     return db
 
 
@@ -88,15 +117,17 @@ def insert(db, table, row):
 
 
 def insert_run(db, run):
-    """Write one run with its files and counts. If any row fails, none of them is kept."""
+    """Write one run and all of its parts. If any row fails, none of them is kept."""
     key = {"run_key": run["run_key"]}
     with db:
-        insert(db, "runs", {name: value for name, value in run.items()
-                            if name not in ("files", "counts")})
+        insert(db, "runs", {name: value for name, value in run.items() if name not in PARTS})
         for role, file in run["files"].items():
             insert(db, "artifacts", key | {"role": role} | file)
         for (scope, name), count in run["counts"].items():
             insert(db, "counts", key | {"scope": scope, "name": name} | count)
+        for table in ("sequence", "errors"):
+            for part in run[table]:
+                insert(db, table, key | part)
 
 
 def load_run(db, run_key):
@@ -108,11 +139,16 @@ def load_run(db, run_key):
                        " WHERE run_key = ?", (run_key,))
     counts = db.execute("SELECT scope, name, value, role, pointer FROM counts"
                         " WHERE run_key = ?", (run_key,))
+    sequence = db.execute("SELECT position, boot_id, first_seq, last_seq, event, offset, start_us,"
+                          " end_us FROM sequence WHERE run_key = ? ORDER BY position", (run_key,))
+    errors = db.execute("SELECT offset, size, reason, preview FROM errors"
+                        " WHERE run_key = ? ORDER BY offset", (run_key,))
     return dict(row) | {
         "files": {role: {"path": path, "size_bytes": size, "sha256": sha256, "state": state}
                   for role, path, size, sha256, state in files},
         "counts": {(scope, name): {"value": value, "role": role, "pointer": pointer}
-                   for scope, name, value, role, pointer in counts}}
+                   for scope, name, value, role, pointer in counts},
+        "sequence": [dict(part) for part in sequence], "errors": [dict(part) for part in errors]}
 
 
 def store_run(db, run):
@@ -129,11 +165,14 @@ def store_run(db, run):
 def differences(stored, incoming):
     """Name every value that differs between two versions of a run."""
     def flatten(run):
-        flat = {name: value for name, value in run.items() if name not in ("files", "counts")}
+        flat = {name: value for name, value in run.items() if name not in PARTS}
         for role, file in run["files"].items():
             flat |= {f"files.{role}.{name}": value for name, value in file.items()}
         for (scope, name), count in run["counts"].items():
             flat |= {f"counts.{scope}.{name}.{part}": value for part, value in count.items()}
+        for table in ("sequence", "errors"):
+            for number, part in enumerate(run[table], start=1):
+                flat |= {f"{table}.{number}.{name}": value for name, value in part.items()}
         return flat
 
     old, new = flatten(stored), flatten(incoming)
@@ -161,7 +200,7 @@ def import_into(db, results):
 
 def row_counts(db):
     return {table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            for table in ("runs", "artifacts", "counts", "import_log")}
+            for table in ("runs", "artifacts", "counts", "sequence", "errors", "import_log")}
 
 
 def text(value):
@@ -185,7 +224,7 @@ def show_run(db, args):
         print(f"{args.run_key} is not in the database.")
         return 1
     for name, value in run.items():
-        if name not in ("files", "counts"):
+        if name not in PARTS:
             print(f"{name:<16} {text(value)}")
     print()
     for (scope, name), count in run["counts"].items():
