@@ -1,9 +1,11 @@
-"""What a rule or a model may see of one stored run: its counts, the order of arrival, the errors.
+"""What a rule or a model may see of one run: its counts, the order of arrival, the errors.
 
 Nothing here gives away a run key, a file, a source group or a board ID.
 """
 
 from sensorbench.decoder import FRAME_SIZE
+
+QUESTION = "Did the data arrive complete and in order?"  # The same for every capture.
 
 # A rule gets the same names for every source. A different format would give the source
 # away. Each name lists the counts that may hold it, and no source states two of them.
@@ -49,5 +51,8 @@ def sequence(run):
 
 
 def errors(run):
-    """Return every range of bytes outside a valid record, with its first bytes in hex."""
+    """Return every range of bytes outside a valid record, with its first bytes in hex.
+
+    A range lies between arrival number after and the next one.
+    """
     return [dict(part) for part in run["errors"]]

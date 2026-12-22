@@ -1,86 +1,98 @@
 {
-  "A": {
-    "question": "这次记录中，跳过的序号后来出现了吗？能否据此判断硬件丢帧？",
-    "summary": {
-      "source": "synthetic replay",
-      "complete": true,
-      "raw_bytes": 336,
-      "frames": 7,
-      "missing_seq": 1,
-      "bad_crc": 0,
-      "incomplete": 0
-    },
-    "sequence": [
-      42,
-      43,
-      45,
-      45,
-      44,
-      46,
-      47
-    ],
-    "errors": []
-  },
-  "B": {
-    "question": "这次记录中，跳过的序号后来出现了吗？能否据此判断硬件丢帧？",
-    "summary": {
-      "source": "synthetic replay",
-      "complete": true,
-      "raw_bytes": 336,
-      "frames": 7,
-      "missing_seq": 1,
-      "bad_crc": 0,
-      "incomplete": 0
-    },
-    "sequence": [
-      42,
-      43,
-      45,
-      45,
-      43,
-      46,
-      47
-    ],
-    "errors": []
-  },
-  "C": {
-    "question": "这次采集正常结束了。能用它证明串口传输正常吗？",
-    "summary": {
-      "source": "serial",
-      "complete": true,
-      "raw_bytes": 0,
-      "frames": 0,
-      "missing_seq": 0,
-      "bad_crc": 0,
-      "incomplete": 0
-    },
-    "sequence": [],
-    "errors": []
-  },
-  "D": {
-    "question": "这次记录有一个 incomplete，它说明丢了一整帧吗？",
-    "summary": {
-      "source": "serial",
-      "complete": true,
-      "raw_bytes": 39745,
-      "frames": 828,
-      "missing_seq": 0,
-      "bad_crc": 0,
-      "incomplete": 1
-    },
-    "sequence": {
-      "first": 941,
-      "last": 1768,
-      "count": 828,
-      "all_consecutive": true
-    },
-    "errors": [
-      {
-        "offset": 39744,
-        "reason": "incomplete",
-        "remaining_bytes": 1,
-        "tail_hex": "A5"
-      }
-    ]
-  }
+"A": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 336, "frames": 7, "missing_seq": 1, "excluded": 4, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 42, "last": 43}, {"boot": 1, "position": 3, "first": 45, "last": 45}, {"boot": 1, "position": 4, "first": 45, "last": 45}, {"boot": 1, "position": 5, "first": 44, "last": 44}, {"boot": 1, "position": 6, "first": 46, "last": 47}],
+  "errors": []
+},
+"B": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 336, "frames": 7, "missing_seq": 1, "excluded": 4, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 42, "last": 43}, {"boot": 1, "position": 3, "first": 45, "last": 45}, {"boot": 1, "position": 4, "first": 45, "last": 45}, {"boot": 1, "position": 5, "first": 43, "last": 43}, {"boot": 1, "position": 6, "first": 46, "last": 47}],
+  "errors": []
+},
+"C": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 0, "frames": 0, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [],
+  "errors": []
+},
+"D": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 39745, "frames": 828, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 1},
+  "sequence": [{"boot": 1, "position": 1, "first": 941, "last": 1768}],
+  "errors": [{"offset": 39744, "size": 1, "after": 828, "reason": "incomplete", "preview": "A5"}]
+},
+"E": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 3504, "frames": 61, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 0, "last": 60}],
+  "errors": []
+},
+"F": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 894, "frames": 15, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 30},
+  "sequence": [{"boot": 1, "position": 1, "first": 90, "last": 104}],
+  "errors": [{"offset": 0, "size": 30, "after": 0, "reason": "no_header", "preview": "00 00 00 00 FD A2 E9 FF"}]
+},
+"G": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 4791744, "frames": 99465, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 84200, "last": 183664}],
+  "errors": []
+},
+"H": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 336, "frames": 7, "missing_seq": 1, "excluded": 3, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 200, "last": 201}, {"boot": 1, "position": 3, "first": 203, "last": 205}, {"boot": 1, "position": 6, "first": 202, "last": 202}, {"boot": 1, "position": 7, "first": 206, "last": 206}],
+  "errors": []
+},
+"I": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 480, "frames": 10, "missing_seq": 2, "excluded": 1, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 300, "last": 304}, {"boot": 1, "position": 6, "first": 307, "last": 311}],
+  "errors": []
+},
+"J": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 336, "frames": 7, "missing_seq": 3, "excluded": 3, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 610, "last": 611}, {"boot": 1, "position": 3, "first": 615, "last": 616}, {"boot": 1, "position": 5, "first": 613, "last": 613}, {"boot": 1, "position": 6, "first": 617, "last": 618}],
+  "errors": []
+},
+"K": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 384, "frames": 8, "missing_seq": 0, "excluded": 1, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 10, "last": 16}, {"boot": 1, "position": 8, "first": 16, "last": 16}],
+  "errors": []
+},
+"L": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 384, "frames": 8, "missing_seq": 0, "excluded": 1, "bad_crc": 0, "unparsed_bytes": 0},
+  "sequence": [{"boot": 1, "position": 1, "first": 118, "last": 121}, {"boot": 2, "position": 5, "first": 0, "last": 3}],
+  "errors": []
+},
+"M": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 960, "frames": 19, "missing_seq": 1, "excluded": 1, "bad_crc": 1, "unparsed_bytes": 48},
+  "sequence": [{"boot": 1, "position": 1, "first": 40, "last": 49}, {"boot": 1, "position": 11, "first": 51, "last": 59}],
+  "errors": [{"offset": 480, "size": 48, "after": 10, "reason": "bad_crc", "preview": "A5 5A 01 01 28 00 07 00"}]
+},
+"N": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 672, "frames": 13, "missing_seq": 2, "excluded": 2, "bad_crc": 1, "unparsed_bytes": 48},
+  "sequence": [{"boot": 1, "position": 1, "first": 500, "last": 504}, {"boot": 1, "position": 6, "first": 506, "last": 509}, {"boot": 1, "position": 10, "first": 511, "last": 514}],
+  "errors": [{"offset": 432, "size": 48, "after": 9, "reason": "bad_crc", "preview": "A5 5A 01 01 28 00 07 00"}]
+},
+"O": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 596, "frames": 12, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 20},
+  "sequence": [{"boot": 1, "position": 1, "first": 800, "last": 811}],
+  "errors": [{"offset": 240, "size": 20, "after": 5, "reason": "no_header", "preview": "10 11 12 13 14 15 16 17"}]
+},
+"P": {
+  "question": "Did the data arrive complete and in order?",
+  "summary": {"raw_bytes": 480, "frames": 0, "missing_seq": 0, "excluded": 0, "bad_crc": 0, "unparsed_bytes": 480},
+  "sequence": [],
+  "errors": [{"offset": 0, "size": 480, "after": 0, "reason": "no_header", "preview": "0B 30 55 7A 9F C4 E9 0E"}]
+}
 }

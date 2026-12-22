@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from bisect import bisect_left
 from itertools import groupby
 from pathlib import Path
 
@@ -49,17 +50,20 @@ def list_sequence(frames, events):
     return rows
 
 
-def list_errors(raw, items):
+def list_errors(raw, items, frames):
     """List every range of bytes outside a valid record.
 
     Each byte that the decoder rejected as the start of a frame begins a new range. Bytes that
     do not look like a start are skipped by the decoder without a word. Here they are no_header.
+    The number of frames that arrived before a range ties it to the order of arrival.
     """
+    offsets = [frame.offset for frame in frames]
     rows, start, reason = [], 0, "no_header"
     for item in [*items, None]:
         end = len(raw) if item is None else item.offset
         if end > start:
-            rows.append({"offset": start, "size": end - start, "reason": reason,
+            rows.append({"offset": start, "size": end - start,
+                         "after": bisect_left(offsets, start), "reason": reason,
                          "preview": raw[start:min(end, start + PREVIEW)].hex(" ").upper()})
         if isinstance(item, Rejection):
             start, reason = item.offset, item.reason
@@ -81,7 +85,7 @@ def decode(raw, window=None, **stream):
     for frame, (event, _) in zip(frames, observed):
         if event in ("clock_discontinuity", "ambiguous"):  # Neither would show in a segment.
             raise ValueError(f"{event} at byte {frame.offset}")
-    errors = list_errors(raw, items)
+    errors = list_errors(raw, items, frames)
     return {"counts": {"frames": len(frames), "missing_seq": timeline.missing_seq,
                        "excluded": sum(interval is None for _, interval in observed[1:]),
                        "bad_crc": sum(row["reason"] == "bad_crc" for row in errors),

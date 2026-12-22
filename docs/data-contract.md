@@ -1,6 +1,6 @@
 # Data contract
 
-Draft, December 22, 2026. It covers runs, counts, files and evidence.
+Draft, December 22, 2026. It covers runs, counts, files, evidence and diagnosis cases.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
 both against the source records, and [database.py](../database.py) keeps the result in
@@ -179,11 +179,15 @@ The table `errors` has one row for each range of bytes outside a valid record.
 | Field | Meaning |
 |---|---|
 | `offset`, `size` | First byte of the range in the raw file, and its length in bytes |
+| `after` | Number of frames that arrived before it |
 | `reason` | `bad_header`, `bad_crc` or `incomplete` from the decoder, or `no_header` |
 | `preview` | At most the first 8 bytes, in hex |
 
 The decoder silently skips bytes that do not look like the start of a record. They are
 listed here as `no_header`.
+
+`after` ties the bytes to the order of arrival. If a damaged frame lies between arrivals 10
+and 11, and number 50 was skipped right there, then 50 did arrive but cannot be read.
 
 Fewer than 48 leftover bytes at the start or the end fit a recording that began or stopped
 in the middle of a frame. They do not prove that a frame was lost. In `day7/sync-a-v2` the
@@ -210,7 +214,8 @@ version is refused and has to be rebuilt.
 ## What a policy may see
 
 A diagnosis policy, whether a rule or a model, sees the question, the counts below and
-the evidence it asked for. It never sees `run_key`, `run_id`, `source_kind`,
+the evidence it asked for. The question is always the same, because a question about a gap
+would hint at one. The policy never sees `run_key`, `run_id`, `source_kind`,
 `source_group` or a file path. Every source gets the same names, because a different
 format would give the source away. [evidence.py](../evidence.py) builds this view.
 
@@ -236,7 +241,7 @@ A policy can ask for two kinds of evidence. Both come in the same format for eve
 | Query | Returns for each row |
 |---|---|
 | `sequence` | `boot`, `position`, `first`, `last` |
-| `errors` | `offset`, `size`, `reason`, `preview` |
+| `errors` | `offset`, `size`, `after`, `reason`, `preview` |
 
 `boot` counts the board boots from 1, so a restart shows but the board does not. The label
 `event` is left out, because it can mislead.
@@ -253,6 +258,50 @@ A policy can ask for two kinds of evidence. Both come in the same format for eve
 `anomaly` means that something needs an explanation. It does not name a cause.
 `no_anomaly` covers what lies between the first and the last frame received. It says
 nothing about timing, or about frames lost before the first or after the last one.
+
+## Cases and answers
+
+[cases.json](../cases.json) holds 16 cases for development. Each one has the question, the
+counts and both kinds of evidence, in the form that a policy sees. The file does not say where
+a case comes from. [cases.py](../cases.py) builds it and prints the origins.
+
+| Cases | Made from | Groups |
+|---|---|---|
+| C to G | 5 development captures | 5 board boots |
+| A and B | 2 streams that differ in one number. A has the numbers of the Day 6 test stream. | 1 template |
+| H to P | 9 streams built byte by byte | 9 templates |
+
+The development captures show no gap, repeat, damaged frame or restart, so cases with these
+faults are made up. They pass through the same decoder as a recording. Cases that share a
+board boot or a template stay on the same side of the split, and `cases.py` refuses a held-out
+capture.
+
+[answers.json](../answers.json) holds the answer key, which no policy ever sees. `claims` lists
+the correct findings, each with the places that show it. `trap` tells people which mistake is
+easy to make.
+
+| Finding | Meaning | Places |
+|---|---|---|
+| `clean` | Every number from the first frame to the last arrived once and in order, and no bytes were left over | The counts `frames`, `missing_seq`, `excluded`, `bad_crc` and `unparsed_bytes` |
+| `late` | A skipped number arrived after a higher one | `arrival` of that frame |
+| `missing` | A skipped number is in no valid frame, and no damaged frame lies in its place | `number` |
+| `repeated` | A number arrived again | `arrival` of each repeat |
+| `restarted` | The board restarted during the recording | `arrival` of its first frame afterwards |
+| `no_bytes` | Nothing was received | `count raw_bytes` |
+| `no_frame` | Bytes were received, but they hold no valid frame | `count raw_bytes` and `count frames` |
+| `damaged` | A frame arrived with a wrong header or checksum | `byte` where it starts, and the `arrival` that skipped its number |
+| `cut_off` | Less than one frame is left over at the start or the end | `byte` where it starts |
+| `stray_bytes` | Bytes that do not look like a frame lie between two frames | `byte` where they start |
+
+Places are whole numbers and have to match exactly, so no answer needs a tolerance.
+
+Naming a cause is wrong in every case. This evidence cannot tell whether a frame was never
+sent (`not_sent`), got lost on the way (`lost_on_link`) or fell victim to a faulty part
+(`hardware_fault`).
+
+The places also tell which queries an answer needs. `arrival` and `number` need `sequence`,
+`byte` needs `errors`, and `count` needs neither. 4 of the 16 cases can be answered from the
+counts alone.
 
 ## Example
 
@@ -276,4 +325,4 @@ Both captures report `complete: true`. Only the counts tell them apart.
 - The counts that the board keeps itself, such as `dropped`. They are stored, but no rule
   uses them yet.
 - Time between frames. Each segment keeps its start and end, but no rule looks at them.
-- Questions, answer keys and the split of synthetic cases.
+- Held-out cases. All 16 cases so far are for development.

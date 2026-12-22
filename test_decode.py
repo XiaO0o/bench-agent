@@ -6,38 +6,16 @@ import json
 import random
 import tempfile
 import unittest
-from binascii import crc_hqx
 from contextlib import redirect_stdout
 from pathlib import Path
-from struct import pack
 
 from decode import decode, main, to_segments
 from importer import import_all
 from manifest import register_file, to_csv
+from synthetic import STEP, damaged, frame, record, stream
 
-STEP = 19_231  # Microseconds between two frames at 52 Hz.
 LATE = [42, 43, 45, 45, 44, 46, 47]  # Case A. The skipped 44 arrives fifth.
 NEVER = [42, 43, 45, 45, 43, 46, 47]  # Case B. The fifth arrival repeats 43 instead.
-
-
-def record(kind, content):
-    """Wrap 40 bytes of content into one valid 48-byte record."""
-    body = pack("<BBH", 1, kind, 40) + content
-    return b"\xA5\x5A" + body + pack("<H", crc_hqx(body, 0xFFFF))
-
-
-def frame(seq, boot=7, at=None):
-    return record(1, pack("<IIQ6i", boot, seq, STEP * seq if at is None else at, *range(6)))
-
-
-def damaged(seq):
-    good = bytearray(frame(seq))
-    good[30] ^= 1
-    return bytes(good)
-
-
-def stream(numbers):
-    return b"".join(frame(number) for number in numbers)
 
 
 class SegmentTests(unittest.TestCase):
@@ -112,7 +90,7 @@ class DecodeTests(unittest.TestCase):
     def test_one_byte_at_the_end_is_not_a_lost_frame(self):
         found = decode(stream([941, 942, 943]) + b"\xA5")
         self.assertEqual(found["errors"], [
-            {"offset": 144, "size": 1, "reason": "incomplete", "preview": "A5"}])
+            {"offset": 144, "size": 1, "after": 3, "reason": "incomplete", "preview": "A5"}])
         self.assertEqual(found["counts"], {"frames": 3, "missing_seq": 0, "excluded": 0,
                                            "bad_crc": 0, "unparsed_bytes": 1})
 
@@ -139,6 +117,15 @@ class DecodeTests(unittest.TestCase):
                 self.assertEqual(found["counts"]["bad_crc"],
                                  sum(row[2] == "bad_crc" for row in expected))
         self.assertEqual(decode(good + bytes(100))["errors"][0]["preview"], zeros)
+
+    def test_an_error_is_tied_to_the_order_of_arrival(self):
+        # The damaged frame lies between arrivals 10 and 11, right where number 50 was skipped.
+        found = decode(stream(range(40, 50)) + damaged(50) + stream(range(51, 60)))
+        self.assertEqual(self.rows(found, "errors", "offset", "after"), [(480, 10)])
+        self.assertEqual(self.rows(found, "sequence", "position", "first_seq"), [(1, 40), (11, 51)])
+        # A reply in between moves the bytes, but not the arrivals.
+        found = decode(frame(1) + record(3, bytes(40)) + bytes(5) + frame(2), replies=True)
+        self.assertEqual(self.rows(found, "errors", "offset", "after"), [(96, 1)])
 
     def test_a_window_keeps_its_start_and_drops_its_end(self):
         found = decode(stream([1, 2, 3, 4, 5]) + b"\xA5", (2 * STEP, 4 * STEP))

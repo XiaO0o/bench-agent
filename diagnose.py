@@ -5,11 +5,10 @@ from pathlib import Path
 from textwrap import fill
 
 from database import DATABASE, load_run, open_database, text
-from evidence import visible_counts
+from evidence import QUESTION, visible_counts
 from rules import CHECKS, judge
 from sensorbench.decoder import FRAME_SIZE
 
-QUESTION = "Did the data arrive complete and in order?"
 SHOWN = 10  # Lines printed from a long list. The rest is only counted.
 
 # What would settle the matter if an inconclusive verdict rests on one of these counts.
@@ -77,9 +76,10 @@ def list_evidence(run):
     errors = []
     for part in run["errors"]:
         end, size = part["offset"] + part["size"], run["files"]["raw"]["size_bytes"]
-        where = "at the start" if part["offset"] == 0 else "at the end" if end == size else ""
-        errors.append(f"byte {part['offset']:<10} {amount(part['size'], 'byte')} {where}".rstrip()
-                      + f", {part['reason']}: {part['preview']}")
+        where = ("at the start" if part["offset"] == 0 else "at the end" if end == size
+                 else f"after arrival {part['after']}")
+        errors.append(f"byte {part['offset']:<10} {amount(part['size'], 'byte')} {where}, "
+                      f"{part['reason']}: {part['preview']}")
     return ["Evidence decoded from the raw file",
             "  sequence", *(f"    {line}" for line in shorten(order) or ["no frames"]),
             "  errors", *(f"    {line}" for line in shorten(errors) or ["no bytes left over"])]

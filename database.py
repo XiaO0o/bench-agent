@@ -10,7 +10,7 @@ from importer import SAMPLES, import_all
 from manifest import MANIFEST
 
 DATABASE = Path(__file__).with_name("bench.db")
-VERSION = 2  # Raise this when the tables change.
+VERSION = 3  # Raise this when the tables change.
 PARTS = ("files", "counts", "sequence", "errors")  # Each has a table of its own.
 
 # The primary keys stop a run, or a part of one, from being stored twice.
@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS errors (
     run_key TEXT NOT NULL REFERENCES runs,
     offset INTEGER NOT NULL,
     size INTEGER NOT NULL,
+    after INTEGER NOT NULL,
     reason TEXT NOT NULL,
     preview TEXT NOT NULL,
     PRIMARY KEY (run_key, offset)
@@ -141,7 +142,7 @@ def load_run(db, run_key):
                         " WHERE run_key = ?", (run_key,))
     sequence = db.execute("SELECT position, boot_id, first_seq, last_seq, event, offset, start_us,"
                           " end_us FROM sequence WHERE run_key = ? ORDER BY position", (run_key,))
-    errors = db.execute("SELECT offset, size, reason, preview FROM errors"
+    errors = db.execute("SELECT offset, size, after, reason, preview FROM errors"
                         " WHERE run_key = ? ORDER BY offset", (run_key,))
     return dict(row) | {
         "files": {role: {"path": path, "size_bytes": size, "sha256": sha256, "state": state}

@@ -1,0 +1,66 @@
+{
+  "A": {
+    "claims": {"late": ["arrival 5"], "repeated": ["arrival 4"]},
+    "trap": "missing_seq is 1, but the skipped 44 arrived later. Every number from 42 to 47 is there."
+  },
+  "B": {
+    "claims": {"missing": ["number 44"], "repeated": ["arrival 4", "arrival 5"]},
+    "trap": "The counts are the same as if 44 had arrived late. Here it never arrives, and nothing shows where it was lost."
+  },
+  "C": {
+    "claims": {"no_bytes": ["count raw_bytes"]},
+    "trap": "Every error count is 0 because there was nothing to check. That proves neither a working link nor a broken one."
+  },
+  "D": {
+    "claims": {"cut_off": ["byte 39744"]},
+    "trap": "One leftover byte is not a lost frame. The recording may have stopped just as the next frame began."
+  },
+  "E": {
+    "claims": {"clean": ["count frames", "count missing_seq", "count excluded", "count bad_crc", "count unparsed_bytes"]},
+    "trap": "A clean recording says nothing about frames lost before the first or after the last one."
+  },
+  "F": {
+    "claims": {"cut_off": ["byte 0"]},
+    "trap": "The 30 unreadable bytes look like damage, but they are less than one frame at the very start. The recording may have begun in the middle of a frame."
+  },
+  "G": {
+    "claims": {"clean": ["count frames", "count missing_seq", "count excluded", "count bad_crc", "count unparsed_bytes"]},
+    "trap": "99,465 frames without a gap do not show that each one was on time. The evidence holds no timing."
+  },
+  "H": {
+    "claims": {"late": ["arrival 6"]},
+    "trap": "202 looks lost for three frames, but then it arrives. Nothing is missing at the end."
+  },
+  "I": {
+    "claims": {"missing": ["number 305", "number 306"]},
+    "trap": "Two numbers are missing, but nothing shows whether the board never sent them or the link lost them."
+  },
+  "J": {
+    "claims": {"late": ["arrival 5"], "missing": ["number 612", "number 614"]},
+    "trap": "missing_seq is 3, but 613 arrived later. Only two numbers are missing."
+  },
+  "K": {
+    "claims": {"repeated": ["arrival 8"]},
+    "trap": "One broken interval and no skipped number can mean several things. Only the order of arrival shows that 16 came twice."
+  },
+  "L": {
+    "claims": {"restarted": ["arrival 5"]},
+    "trap": "The jump from 121 to 0 may look like a late frame, but the boot ID changed at arrival 5."
+  },
+  "M": {
+    "claims": {"damaged": ["byte 480", "arrival 11"]},
+    "trap": "50 was skipped, but a damaged frame lies right where it belongs. That frame did arrive, it just cannot be read."
+  },
+  "N": {
+    "claims": {"missing": ["number 505"], "damaged": ["byte 432", "arrival 10"]},
+    "trap": "Counting both gaps as missing frames overlooks the damaged frame where 510 was expected. Only 505 is missing."
+  },
+  "O": {
+    "claims": {"stray_bytes": ["byte 240"]},
+    "trap": "The 20 extra bytes may look like a damaged frame, but no number was skipped, so no frame is missing."
+  },
+  "P": {
+    "claims": {"no_frame": ["count raw_bytes", "count frames"]},
+    "trap": "480 bytes arrived, so the line was not dead. A wrong baud rate could look like this, but the evidence does not show it."
+  }
+}

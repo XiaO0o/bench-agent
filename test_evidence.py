@@ -70,8 +70,8 @@ class QueryTests(unittest.TestCase):
     def test_the_second_capture_has_one_segment_and_one_byte_left(self):
         run = RUNS["day7/sync-a-v2"]
         self.assertEqual(sequence(run), [{"boot": 1, "position": 1, "first": 941, "last": 1768}])
-        self.assertEqual(errors(run), [{"offset": 39744, "size": 1, "reason": "incomplete",
-                                        "preview": "A5"}])
+        self.assertEqual(errors(run), [{"offset": 39744, "size": 1, "after": 828,
+                                        "reason": "incomplete", "preview": "A5"}])
 
     def test_the_empty_capture_has_neither(self):
         self.assertEqual((sequence(RUNS["day7/sync-a"]), errors(RUNS["day7/sync-a"])), ([], []))
@@ -81,8 +81,8 @@ class QueryTests(unittest.TestCase):
             with self.subTest(run=run_key):
                 run = RUNS[run_key]
                 stated = run["counts"]["capture", "prefix_bytes"]["value"]
-                self.assertEqual([(part["offset"], part["size"]) for part in errors(run)],
-                                 [(0, stated)])
+                self.assertEqual([(part["offset"], part["size"], part["after"])
+                                  for part in errors(run)], [(0, stated, 0)])
                 self.assertLess(stated, 48)
 
     def test_a_long_capture_stays_short(self):
@@ -95,7 +95,7 @@ class QueryTests(unittest.TestCase):
                 for part in sequence(run):
                     self.assertEqual(list(part), ["boot", "position", "first", "last"])
                 for part in errors(run):
-                    self.assertEqual(list(part), ["offset", "size", "reason", "preview"])
+                    self.assertEqual(list(part), ["offset", "size", "after", "reason", "preview"])
 
     def test_a_restart_is_visible_but_not_the_board(self):
         part = {"position": 1, "first_seq": 0, "last_seq": 0}

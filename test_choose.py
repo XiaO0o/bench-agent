@@ -26,13 +26,10 @@ class FirstRuleTests(unittest.TestCase):
                 self.assertEqual(action, "sequence")
         self.ask.assert_not_called()
 
-    def test_gap_is_the_trigger_whatever_the_source(self):
-        for source, missing, expected in [
-            ("serial", 3, "sequence"),
-            ("synthetic replay", 0, MANUAL),
-        ]:
-            with self.subTest(source=source, missing_seq=missing):
-                seen = {"summary": {"source": source, "missing_seq": missing}}
+    def test_any_gap_is_the_trigger(self):
+        for missing, expected in [(3, "sequence"), (0, MANUAL)]:
+            with self.subTest(missing_seq=missing):
+                seen = {"summary": {"missing_seq": missing}}
                 self.assertEqual(choose("Any question", seen), expected)
 
     def test_no_gap_stays_manual(self):

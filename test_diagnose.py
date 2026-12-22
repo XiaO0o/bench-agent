@@ -109,10 +109,11 @@ class ReportTests(unittest.TestCase):
     def test_a_gap_or_damage_elsewhere_is_never_excused(self):
         gap, noise = deepcopy(RUNS["day7/sync-a-v2"]), deepcopy(RUNS["day7/sync-a-v2"])
         gap["counts"]["capture", "missing_seq"]["value"] = 1
-        noise["errors"].insert(0, noise["errors"][0] | {"offset": 4800})
+        noise["errors"].insert(0, noise["errors"][0] | {"offset": 4800, "after": 100})
         for name, run in (("gap", gap), ("noise", noise)):
             with self.subTest(name):
                 self.assertNotIn("do not prove", " ".join(report(run).split()))
+        self.assertIn("byte 4800 1 byte after arrival 100, ", " ".join(report(noise).split()))
 
     def test_leftover_bytes_are_located_without_a_byte_count(self):
         run = deepcopy(RUNS["day7/sync-a-v2"])
