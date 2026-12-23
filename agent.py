@@ -3,6 +3,7 @@
 import sys
 from copy import deepcopy
 
+from findings import check_form
 from lab import ask, get_case, review, show
 
 
@@ -15,11 +16,14 @@ def choose(question, observations):
     return ask(observations)
 
 
-def investigate(case, decide=choose, max_decisions=3):
-    """The same loop can use a human, a Python rule or a model."""
+def investigate(case, decide=choose, max_decisions=3, report=show):
+    """The same loop can use a human, a Python rule or a model.
+
+    A person answers in words. A rule or a model answers with findings and their places.
+    """
     question = case["question"]
     observations = {"summary": case["summary"]}
-    show("summary", observations["summary"])
+    report("summary", observations["summary"])
 
     for _ in range(max_decisions):
         # Hand over a full copy so a policy cannot edit the evidence on record.
@@ -28,13 +32,16 @@ def investigate(case, decide=choose, max_decisions=3):
             answer = action["answer"]
             if isinstance(answer, str) and answer.strip():
                 return answer.strip(), observations
+            if isinstance(answer, dict):
+                check_form(answer)
+                return answer, observations
 
         if action not in ("sequence", "errors") or action in observations:
             raise ValueError(f"无效或重复的操作 {action!r}")
 
         # Each tool reads one field from a local case, only when requested.
         observations[action] = case[action]
-        show(action, observations[action])
+        report(action, observations[action])
 
     raise RuntimeError("达到决策次数上限，停止调查。")
 

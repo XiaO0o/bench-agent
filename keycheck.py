@@ -3,7 +3,7 @@
 import re
 from collections import Counter, defaultdict
 
-from answers import CAUSES, FINDINGS, TOOLS
+from findings import CAUSES, FINDINGS, TOOLS, is_list_of_places
 from sensorbench.decoder import FRAME_SIZE
 
 CLEAN = ["frames", "missing_seq", "excluded", "bad_crc", "unparsed_bytes"]
@@ -121,11 +121,6 @@ class Facts:
         return left or ([] if claims else ["nothing is wrong, and no claim says so"])
 
 
-def is_list_of_places(places):
-    return (isinstance(places, list) and all(isinstance(place, str) for place in places)
-            and 0 < len(places) == len(set(places)))
-
-
 def problems(case, answer):
     """List everything that is wrong with an answer. An empty list means that it fits."""
     facts = Facts(case)
@@ -142,7 +137,7 @@ def problems(case, answer):
         elif claim not in FINDINGS:
             found.append(f"{claim} is not one of {', '.join(FINDINGS)}.")
         elif not is_list_of_places(places):
-            found.append(f"{claim} needs a list of places, each of them once.")
+            found.append(f"{claim} needs a list of places such as 'arrival 5', each of them once.")
         else:
             found += [f"{claim} cannot use {place}. It {reason}." for place in places
                       if (reason := facts.objection(claim, place))]

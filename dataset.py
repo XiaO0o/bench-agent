@@ -10,9 +10,10 @@ from itertools import combinations
 from pathlib import Path
 
 import held_out
-from answers import ANSWERS, CAUSES, FINDINGS
+from answers import ANSWERS
 from cases import CASES, MADE_UP, RECORDED, build_cases, count_sources
 from database import import_into, load_run, open_database, row_counts
+from findings import CAUSES, FINDINGS
 from importer import EVIDENCE, import_all, read_object
 from keycheck import problems
 from manifest import MANIFEST
@@ -147,6 +148,28 @@ def load_frozen():
             isinstance(row, dict) and isinstance(row.get("case"), str) for row in frozen["cases"]):
         raise ValueError(f"{DATASET.name} does not have the form that --freeze writes")
     return frozen
+
+
+def load_cases(split="development"):
+    """Return the frozen version, and the cases and the answer key of one side.
+
+    Refuse to go on if a case or an answer is not the frozen one. Results of the same version
+    always answer the same questions.
+    """
+    frozen = load_frozen()
+    if frozen is None:
+        raise ValueError(f"{DATASET.name} does not exist yet, so nothing is frozen")
+    seen, key = load_side(split)
+    rows = {row["case"]: row for row in frozen["cases"] if row.get("split") == split}
+    changed = [name for name in rows | seen | key
+               if [rows.get(name, {}).get(field) for field in ("input_sha256", "answer_sha256")]
+               != [digest(seen.get(name)), digest(key.get(name))]]
+    if changed:
+        raise ValueError(f"these cases are not the ones frozen as version {frozen['version']}: "
+                         f"{', '.join(changed)}. Run dataset.py to see what changed")
+    if not rows:
+        raise ValueError(f"version {frozen['version']} has no {split} cases")
+    return frozen["version"], seen, key
 
 
 def changes(frozen, current):

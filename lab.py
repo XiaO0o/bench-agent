@@ -3,7 +3,8 @@
 import json
 from pathlib import Path
 
-from answers import FINDINGS, load_answers, needed_tools
+from answers import load_answers, needed_tools
+from findings import FINDINGS
 
 DATA = Path(__file__).with_name("cases.json")
 TOOLS = {"sequence": "查到达顺序", "errors": "查错误明细"}

@@ -206,6 +206,49 @@ class FrozenTests(unittest.TestCase):
                 self.assert_refused(f"dataset.json {reason}")
                 dataset.DATASET.write_bytes(kept)
 
+    def test_a_run_gets_the_frozen_cases(self):
+        for split, count in (("development", 16), ("held_out", 8)):
+            with self.subTest(split):
+                version, seen, key = dataset.load_cases(split)
+                self.assertEqual((version, len(seen)), (1, count))
+                self.assertEqual(seen.keys(), key.keys())
+
+    def test_a_run_never_gets_other_cases(self):
+        def drop(content):
+            del content["H"]
+
+        def add(content):
+            content["Z"] = content["H"]
+
+        def edit(content):
+            content["H"]["question"] = content["H"]["trap"] = "Is a number missing?"
+
+        for place, change, name in ((2, drop, "H"), (2, add, "Z"), (2, edit, "H"),
+                                    (3, drop, "H"), (3, add, "Z"), (3, edit, "H")):
+            with self.subTest(place=place, change=change.__name__):
+                path = self.sides["development"][place]
+                before = path.read_bytes()
+                self.edit("development", place, change)
+                with self.assertRaisesRegex(ValueError, f"frozen as version 1: {name}\\. Run"):
+                    dataset.load_cases()
+                path.write_bytes(before)
+        self.assertEqual(len(dataset.load_cases()[1]), 16)
+        # A case that is gone from both files must not make the set smaller without a word.
+        self.edit("development", 2, drop)
+        self.edit("development", 3, drop)
+        with self.assertRaisesRegex(ValueError, "frozen as version 1: H\\. Run"):
+            dataset.load_cases()
+
+    def test_a_run_needs_a_frozen_version(self):
+        self.edit_file(dataset.DATASET, lambda content: content["cases"].clear())
+        self.edit("development", 2, dict.clear)
+        self.edit("development", 3, dict.clear)
+        with self.assertRaisesRegex(ValueError, "version 1 has no development cases"):
+            dataset.load_cases()
+        dataset.DATASET.unlink()
+        with self.assertRaisesRegex(ValueError, "does not exist yet"):
+            dataset.load_cases()
+
     def test_freezing_twice_changes_nothing(self):
         before = dataset.DATASET.read_bytes()
         self.assertEqual(self.run_main("--freeze")[0], 0)

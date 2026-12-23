@@ -52,6 +52,21 @@ class LabTests(unittest.TestCase):
             with self.subTest(actions=actions), self.assertRaises(ValueError):
                 replay("A", *actions)
 
+    def test_a_program_answers_with_findings_and_places(self):
+        claims = {"late": ["arrival 5"], "repeated": ["arrival 4"]}
+        self.assertEqual(replay("A", "sequence", {"answer": claims})[0], claims)
+        self.assertEqual(replay("A", {"answer": {}})[0], {})
+        with self.assertRaisesRegex(ValueError, "late needs a list of places"):
+            replay("A", {"answer": {"late": "arrival 5"}})
+
+    def test_the_evidence_goes_to_whoever_wants_to_see_it(self):
+        shown = []
+        steps = iter(["errors", {"answer": "Tail byte"}])
+        with redirect_stdout(io.StringIO()) as screen:
+            investigate(get_case("D"), lambda question, seen: next(steps),
+                        report=lambda name, value: shown.append(name))
+        self.assertEqual((shown, screen.getvalue()), (["summary", "errors"], ""))
+
     def test_policy_cannot_edit_the_evidence(self):
         case = get_case("A")
 

@@ -243,8 +243,44 @@ A policy can ask for two kinds of evidence. Both come in the same format for eve
 | `sequence` | `boot`, `position`, `first`, `last` |
 | `errors` | `offset`, `size`, `after`, `reason`, `preview` |
 
-`boot` counts the board boots from 1, so a restart shows but the board does not. The label
-`event` is left out, because it can mislead.
+`boot` counts the board boots from 1, so a restart shows but the board does not. The board
+numbers its frames from 0 again after every restart. The label `event` is left out, because it
+can mislead.
+
+## What a policy answers
+
+A policy returns one action at a time: `sequence`, `errors` or an answer. An answer maps each
+finding to the places that show it, such as `{"late": ["arrival 5"], "repeated": ["arrival 4"]}`.
+[findings.py](../findings.py) lists the findings, and the section on answers below explains them.
+
+| Place | Points to |
+|---|---|
+| `arrival 5` | The fifth frame to arrive |
+| `number 44` | Sequence number 44 |
+| `byte 480` | The range of unreadable bytes that starts at offset 480 |
+| `count frames` | One of the counts |
+
+An empty answer `{}` says that the evidence is not enough. The loop refuses an unknown finding
+and a malformed place. A person at the practice screen answers in words instead.
+
+## Record of a run
+
+[batch.py](../batch.py) lets the rules answer the development cases and keeps one record for each.
+
+| Field | Meaning |
+|---|---|
+| `case` | Name of the case, which the policy never sees |
+| `status`, `error` | `answered`, or `failed` with the reason |
+| `queries` | What the policy looked up, in that order |
+| `claims` | Its answer, null if it failed |
+| `evidence` | What it had seen at each place it names, null if it saw nothing there |
+| `limits` | What its findings leave open, in the same words for every policy |
+| `seconds` | Time taken, in seconds |
+| `differs` | What the answer leaves out or gets wrong, compared with the key |
+
+Nothing runs if a case or an answer differs from the frozen [dataset.json](../dataset.json).
+`--save` writes the records to a new file, with the dataset version and the hash of the rules.
+A saved file always holds all cases and is never overwritten.
 
 ## Verdict
 
@@ -289,7 +325,7 @@ places that show it. `trap` tells people which mistake is easy to make.
 | `clean` | Every number from the first frame to the last arrived once and in order, and no bytes were left over | The counts `frames`, `missing_seq`, `excluded`, `bad_crc` and `unparsed_bytes` |
 | `late` | A skipped number arrived after a higher one | `arrival` of that frame |
 | `missing` | A skipped number is in no valid frame, and no damaged frame lies in its place | `number` |
-| `repeated` | A number arrived again | `arrival` of each repeat |
+| `repeated` | The same frame arrived again | `arrival` of each repeat |
 | `restarted` | The board restarted during the recording | `arrival` of its first frame afterwards |
 | `no_bytes` | Nothing was received | `count raw_bytes` |
 | `no_frame` | Bytes were received, but they hold no valid frame | `count raw_bytes` and `count frames` |

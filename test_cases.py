@@ -9,11 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agent import investigate
-from answers import CAUSES, FINDINGS
 from cases import (CASES, MADE_UP, RECORDED, as_run, build_cases, count_sources, main, part_of,
                    to_json, visible)
 from dataset import SIDES, leaks, load_side
 from evidence import PLACES, QUESTION
+from findings import CAUSES, FINDINGS
 from importer import import_all
 from synthetic import stream
 
