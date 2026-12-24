@@ -1,6 +1,7 @@
 # Data contract
 
-Draft, December 22, 2026. It covers runs, counts, files, evidence and diagnosis cases.
+Draft, December 22, 2026. It covers runs, counts, files, evidence, diagnosis cases and what
+a model is sent.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
 both against the source records, and [database.py](../database.py) keeps the result in
@@ -292,6 +293,8 @@ A run stops at the first of these failures:
 | `timeout` | It took too long to decide |
 | `no_answer` | It used up its decisions without an answer |
 | `crashed` | It broke with an error of its own |
+| `no_reply` | Its model service sent no reply that can be used |
+| `over_budget` | Its next request could cost more money than was left |
 
 [simulator.py](../simulator.py) acts out each of them with fixed actions. This shows that the
 loop works, so its runs never count as results.
@@ -299,6 +302,53 @@ loop works, so its runs never count as results.
 Nothing runs if a case or an answer differs from the frozen [dataset.json](../dataset.json).
 `--save` writes the records to a new file, with the dataset version and the hash of the rules.
 A saved file always holds all cases and is never overwritten.
+
+## What a model is sent
+
+[model.py](../model.py) builds every request and [live.py](../live.py) sends it.
+`python3 -B model.py A` prints all of it for one case and sends nothing.
+
+| Part of a request | Summary version | Tool version |
+|---|---|---|
+| Instructions, question, summary, form of the answer, settings | The same | The same |
+| `sequence` and `errors` | Never | Each one after it asked for it |
+| Queries on offer | None | Those it has not made yet |
+
+- Each decision is a new request. It holds the question and all evidence so far, but no earlier
+  reply, so it shows exactly what the decision rests on.
+- The rows of `errors` go out without `preview`. No raw bytes leave this computer.
+- The instructions say what each name means and give no advice on how to judge. The three causes
+  stand among the findings without a warning, so that unfounded blame can be counted.
+- All settings are written out, because defaults differ between models. The service accepts no
+  temperature, so the same request can get another reply next time.
+- The service could let another model answer in place of this one. That option is not used.
+
+## A run that costs money
+
+Only `live.py` uses a network. It accepts the cases A and B, which are made up. Recorded data
+needs a new agreement before it is sent.
+
+- Each request is sent once and given up after 50 seconds, before the loop gives up.
+- Before each request, the most it can cost is added to the money spent so far. If the sum is
+  above `--spend`, the run ends with `over_budget`. The price of the reply then takes the place
+  of that maximum. A request without a reply keeps counting in full, as it may still be charged.
+- As long as no reply has arrived, a failure means that there is no sign-in, no network or no
+  credit. The model then counts as not tested and nothing is saved. After the first reply, every
+  failure counts.
+
+`--save` writes a new file with one JSON object on each line. The first line holds what all
+requests share: model, settings, queries, package, dataset version, time and limit. Every other
+line is the record of one case, with `version` and `calls` added.
+
+| Field of a call | Meaning |
+|---|---|
+| `message` | The question and the evidence, as they were sent |
+| `tools` | The queries on offer |
+| `reply` | The reply without the signature of its thinking, null if there was none |
+| `dollars` | Its price, or the most it can cost if there was no reply |
+| `seconds` | Time taken, in seconds |
+
+The text of a service error can name the account, so it is shown on the screen but not saved.
 
 ## Verdict
 

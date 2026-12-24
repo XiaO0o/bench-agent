@@ -16,6 +16,8 @@ FAILURES = {
     "bad_answer": "It answered, but not with findings and their places.",
     "timeout": "It took too long to decide.",
     "no_answer": "It used up its decisions without an answer.",
+    "no_reply": "The model service sent no reply that can be used.",
+    "over_budget": "The next request could cost more money than is left.",
     "crashed": "It broke with an error of its own.",
 }
 

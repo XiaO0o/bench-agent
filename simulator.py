@@ -6,6 +6,7 @@ nothing about how good a policy is, so these runs never count as results.
 
 import time
 
+from agent import Stopped
 from batch import run_case
 from dataset import load_cases
 
@@ -25,6 +26,13 @@ def broken(question, observations):
     raise ConnectionError("no connection")
 
 
+def gives_up(kind, detail):
+    """Return a policy that stops the run itself, as a model does if it cannot go on."""
+    def policy(question, observations):
+        raise Stopped(kind, detail)
+    return policy
+
+
 # What the stand-in does, its policy, other limits than usual, and how the run has to end.
 DRILLS = [
     ("answers at once", replay({"answer": {}}), {}, "answered"),
@@ -37,6 +45,8 @@ DRILLS = [
     ("makes up a finding", replay({"answer": {"lost": ["number 44"]}}), {}, "bad_answer"),
     ("takes too long", too_slow, {"seconds": 0.05}, "timeout"),
     ("never answers", replay("sequence", "errors"), {"max_decisions": 2}, "no_answer"),
+    ("gets no reply", gives_up("no_reply", "the service is busy"), {}, "no_reply"),
+    ("runs out of money", gives_up("over_budget", "0.0000 dollars are left"), {}, "over_budget"),
     ("breaks", broken, {}, "crashed"),
 ]
 
