@@ -7,33 +7,37 @@ import time
 from pathlib import Path
 
 import rules
-from agent import investigate
+from agent import Stopped, investigate
 from dataset import load_cases
 from findings import LIMITS, look_up
 from lab import show
+
+SECONDS = 60  # The time a policy gets for each decision.
 
 
 def quiet(name, value):
     """Take a piece of evidence and show nothing."""
 
 
-def run_case(case, decide, report=quiet):
-    """Return what a policy did with one case. A policy that breaks is recorded, not raised."""
-    queries = []
-
-    def watched(question, observations):
-        queries[:] = list(observations)[1:]
-        return decide(question, observations)
-
-    record = {"status": "failed", "error": None, "queries": queries, "claims": None,
+def run_case(case, decide, report=quiet, seconds=SECONDS, **limits):
+    """Return what a policy did with one case. A run that fails is recorded, not raised."""
+    record = {"status": "failed", "failure": None, "error": None, "queries": [], "claims": None,
               "evidence": {}, "limits": [], "seconds": None}
+
+    def note(name, value):
+        if name != "summary":
+            record["queries"].append(name)
+        report(name, value)
+
     start = time.perf_counter()
     try:
-        claims, seen = investigate(case, watched, report=report)
+        claims, seen = investigate(case, decide, report=note, seconds=seconds, **limits)
         if isinstance(claims, str):
-            raise ValueError("the answer is text and names no findings")
-    except Exception as error:  # Whatever goes wrong in one case must not stop the others.
-        record["error"] = f"{type(error).__name__}: {error}"
+            raise Stopped("bad_answer", "the answer is text and names no findings")
+    except Stopped as stop:
+        record |= {"failure": stop.kind, "error": str(stop)}
+    except (Exception, SystemExit) as error:  # One bad run must not stop the others.
+        record |= {"failure": "crashed", "error": f"{type(error).__name__}: {error}"}
     else:
         record |= {
             "status": "answered", "claims": claims,
@@ -58,7 +62,7 @@ def compare(claims, key):
 def describe(record):
     """Return the lines that sum up one record: queries and answer, then each difference."""
     if record["status"] == "failed":
-        mark, answer, more = "failed", record["error"], []
+        mark, answer, more = "failed", f"{record['failure']}: {record['error']}", []
     else:
         mark, more = "differs" if record["differs"] else "right", record["differs"]
         answer = "; ".join(f"{finding}: {', '.join(places)}"

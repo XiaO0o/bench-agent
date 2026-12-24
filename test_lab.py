@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from agent import investigate
+from agent import Stopped, investigate
 from lab import get_case, review, show
 
 
@@ -47,16 +47,18 @@ class LabTests(unittest.TestCase):
         self.assertEqual(seen["errors"][0]["size"], 1)
         self.assertEqual(len(numbers(seen)), 828)
 
-    def test_unknown_or_repeated_action(self):
-        for actions in [("other",), ("sequence", "sequence"), ({"answer": ""},)]:
-            with self.subTest(actions=actions), self.assertRaises(ValueError):
+    def test_an_action_that_cannot_be_carried_out_stops_the_run(self):
+        for kind, *actions in (("unknown_action", "other"), ("bad_answer", {"answer": ""}),
+                               ("repeated_query", "sequence", "sequence")):
+            with self.subTest(kind), self.assertRaises(Stopped) as caught:
                 replay("A", *actions)
+            self.assertEqual(caught.exception.kind, kind)
 
     def test_a_program_answers_with_findings_and_places(self):
         claims = {"late": ["arrival 5"], "repeated": ["arrival 4"]}
         self.assertEqual(replay("A", "sequence", {"answer": claims})[0], claims)
         self.assertEqual(replay("A", {"answer": {}})[0], {})
-        with self.assertRaisesRegex(ValueError, "late needs a list of places"):
+        with self.assertRaisesRegex(Stopped, "it returned .*'late': 'arrival 5'"):
             replay("A", {"answer": {"late": "arrival 5"}})
 
     def test_the_evidence_goes_to_whoever_wants_to_see_it(self):
@@ -81,8 +83,9 @@ class LabTests(unittest.TestCase):
 
     def test_decision_limit(self):
         steps = iter(["sequence", "errors"])
-        with redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+        with redirect_stdout(io.StringIO()), self.assertRaises(Stopped) as caught:
             investigate(get_case("A"), lambda question, seen: next(steps), max_decisions=2)
+        self.assertEqual(caught.exception.kind, "no_answer")
 
     def test_the_screen_shows_places_as_an_answer_cites_them(self):
         order = printed(show, "sequence", get_case("B")["sequence"])

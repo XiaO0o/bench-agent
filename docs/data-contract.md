@@ -260,8 +260,11 @@ finding to the places that show it, such as `{"late": ["arrival 5"], "repeated":
 | `byte 480` | The range of unreadable bytes that starts at offset 480 |
 | `count frames` | One of the counts |
 
-An empty answer `{}` says that the evidence is not enough. The loop refuses an unknown finding
-and a malformed place. A person at the practice screen answers in words instead.
+An empty answer `{}` says that the evidence is not enough.
+
+A policy gets three decisions, its answer included, and 60 seconds for each of them. It can
+look up each kind of evidence once. A person at the practice screen answers in words instead
+and has no time limit.
 
 ## Record of a run
 
@@ -270,13 +273,28 @@ and a malformed place. A person at the practice screen answers in words instead.
 | Field | Meaning |
 |---|---|
 | `case` | Name of the case, which the policy never sees |
-| `status`, `error` | `answered`, or `failed` with the reason |
+| `status` | `answered` or `failed` |
+| `failure`, `error` | How the run failed, and the details. Null after an answer. |
 | `queries` | What the policy looked up, in that order |
 | `claims` | Its answer, null if it failed |
 | `evidence` | What it had seen at each place it names, null if it saw nothing there |
 | `limits` | What its findings leave open, in the same words for every policy |
 | `seconds` | Time taken, in seconds |
 | `differs` | What the answer leaves out or gets wrong, compared with the key |
+
+A run stops at the first of these failures:
+
+| `failure` | What the policy did |
+|---|---|
+| `unknown_action` | It returned something that is no action |
+| `repeated_query` | It asked for the same evidence twice |
+| `bad_answer` | It answered, but not with findings and their places |
+| `timeout` | It took too long to decide |
+| `no_answer` | It used up its decisions without an answer |
+| `crashed` | It broke with an error of its own |
+
+[simulator.py](../simulator.py) acts out each of them with fixed actions. This shows that the
+loop works, so its runs never count as results.
 
 Nothing runs if a case or an answer differs from the frozen [dataset.json](../dataset.json).
 `--save` writes the records to a new file, with the dataset version and the hash of the rules.

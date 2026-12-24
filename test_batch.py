@@ -14,14 +14,9 @@ from batch import compare, main, run_case
 from cases import CASES
 from findings import LIMITS
 from importer import read_object
+from simulator import replay
 
 SEEN, KEY = read_object(CASES), load_answers()
-
-
-def replay(*steps):
-    """Return a policy that takes these steps, whatever it sees."""
-    steps = iter(steps)
-    return lambda question, observations: next(steps)
 
 
 class RunCaseTests(unittest.TestCase):
@@ -30,7 +25,8 @@ class RunCaseTests(unittest.TestCase):
         record = run_case(SEEN["A"], replay("errors", "sequence", {"answer": claims}))
         self.assertGreater(record.pop("seconds"), 0)
         self.assertEqual(record, {
-            "status": "answered", "error": None, "queries": ["errors", "sequence"],
+            "status": "answered", "failure": None, "error": None,
+            "queries": ["errors", "sequence"],
             "claims": claims, "evidence": {"arrival 5": "number 44", "arrival 4": "number 45"},
             "limits": [LIMITS["late"], LIMITS["repeated"]]})
 
@@ -50,17 +46,23 @@ class RunCaseTests(unittest.TestCase):
         def broken(question, observations):
             return "sequence" if "sequence" not in observations else observations["errors"]
 
-        for decide, queries, reason in (
-                (broken, ["sequence"], "KeyError: 'errors'"),
-                (replay("sequence", "sequence"), ["sequence"], "ValueError: 无效或重复的操作"),
-                (replay("format"), [], "ValueError: 无效或重复的操作"),
-                (replay({"answer": "Frame 44 is late."}), [], "ValueError: the answer is text"),
-                (replay({"answer": {"late": [5]}}), [], "ValueError: late needs a list")):
-            with self.subTest(reason):
-                record = run_case(SEEN["A"], decide)
+        def leaves(question, observations):
+            raise SystemExit(3)
+
+        for decide, queries, failure, error in (
+                (broken, ["sequence"], "crashed", "KeyError: 'errors'"),
+                (leaves, [], "crashed", "SystemExit: 3"),
+                (replay("sequence", "sequence"), ["sequence"], "repeated_query",
+                 "it returned 'sequence'"),
+                (replay("x" * 9999), [], "unknown_action", "it returned 'xxxxxxxxxxxx...xx"),
+                (replay({"answer": "Frame 44 is late."}), [], "bad_answer", "the answer is text"),
+                (replay({"answer": {"late": [5]}}), [], "bad_answer", "it returned {'answer'")):
+            with self.subTest(error):
+                record = run_case(SEEN["A"], decide, seconds=5)
                 self.assertEqual((record["status"], record["claims"], record["queries"]),
                                  ("failed", None, queries))
-                self.assertTrue(record["error"].startswith(reason), record["error"])
+                self.assertEqual(record["failure"], failure)
+                self.assertTrue(record["error"].startswith(error), record["error"])
 
 
 class CompareTests(unittest.TestCase):
@@ -98,13 +100,17 @@ class CommandTests(unittest.TestCase):
             return {"answer": {"no_bytes": ["count raw_bytes"]}}
 
         _, text = self.run_main(decide)
-        self.assertIn("B failed summary only ZeroDivisionError: oops C right summary only "
-                      "no_bytes: count raw_bytes D failed", text)
+        self.assertIn("B failed summary only crashed: ZeroDivisionError: oops C right summary "
+                      "only no_bytes: count raw_bytes D failed", text)
         self.assertIn("1 of 16 answers agree with the key. Failed runs: 14.", text)
 
     def test_a_named_case_shows_its_evidence(self):
-        steps = replay("sequence", {"answer": KEY["H"]["claims"]}, {"answer": {}})
-        _, text = self.run_main(steps, "h", "C", "H")
+        def decide(question, observations):
+            if observations["summary"]["frames"] and "sequence" not in observations:
+                return "sequence"
+            return {"answer": KEY["H"]["claims"] if "sequence" in observations else {}}
+
+        _, text = self.run_main(decide, "h", "C", "H")
         self.assertIn("arrival 6 number 202 boot 1", text)
         self.assertIn("H right sequence late: arrival 6", text)
         self.assertIn("1 of 2 answers agree with the key. Failed runs: 0. Queries: 1.", text)
