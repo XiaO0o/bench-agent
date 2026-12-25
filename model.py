@@ -20,6 +20,7 @@ PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 MODEL = "claude-opus-5-6"
+RESULTS = Path(__file__).with_name("results")  # Every run that live.py has saved.
 VERSIONS = {"summary": False, "tools": True}  # Can this version of the model look things up?
 
 # What the tool version can look up. A query takes no input, so it cannot ask for anything else.
@@ -219,6 +220,18 @@ def ask_model(send, budget, can_look_up, model=MODEL):
         return read_reply(reply)
 
     return decide, calls
+
+
+def find_saved(folder, name, version):
+    """Return the file that holds the run of this case by this version of the model."""
+    for path in sorted(folder.glob("*.jsonl")):
+        try:
+            _, *runs = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+            if any((run["case"], run["version"]) == (name, version) for run in runs):
+                return path
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"{path.name} is not a file that live.py saved") from None
+    raise ValueError(f"no saved run holds an answer to {name} by the {version} version")
 
 
 def play_back(path, name, version):

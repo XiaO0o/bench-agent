@@ -9,7 +9,7 @@ from pathlib import Path
 import rules
 from agent import Stopped, investigate
 from dataset import load_cases
-from findings import LIMITS, seen_at
+from findings import LIMITS, seen_at, write_out
 from lab import show
 
 SECONDS = 60  # The time a policy gets for each decision.
@@ -63,10 +63,9 @@ def describe(record):
         mark, answer, more = "failed", f"{record['failure']}: {record['error']}", []
     else:
         mark, more = "differs" if record["differs"] else "right", record["differs"]
-        answer = "; ".join(f"{finding}: {', '.join(places)}"
-                           for finding, places in record["claims"].items())
+        answer = write_out(record["claims"])
     return [f"{record['case']}  {mark:<8} {' + '.join(record['queries']) or 'summary only':<18} "
-            f"{answer or 'the evidence is not enough'}", *(f"{'':<32}{line}" for line in more)]
+            f"{answer}", *(f"{'':<32}{line}" for line in more)]
 
 
 def save(path, version, records):

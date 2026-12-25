@@ -83,6 +83,12 @@ def check_form(claims):
                              f"them once, not {places!r}")
 
 
+def write_out(claims):
+    """Write an answer on one line."""
+    return "; ".join(f"{finding}: {', '.join(places)}" for finding, places in claims.items()) \
+        or "the evidence is not enough"
+
+
 def look_up(place, observations):
     """Return what a policy has seen at a place, or None if it never saw that place."""
     kind, _, value = place.partition(" ")

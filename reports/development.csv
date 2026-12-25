@@ -1,0 +1,49 @@
+method,case,kind,source,needs,expected,answer,outcome,findings,evidence,no_cause,remarks,looked_up,queries,requests,dollars,seconds,ran
+rules,A,made up,skip-and-repeat,sequence,late: arrival 5; repeated: arrival 4,late: arrival 5; repeated: arrival 4,right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,B,made up,skip-and-repeat,sequence,"missing: number 44; repeated: arrival 4, arrival 5","missing: number 44; repeated: arrival 4, arrival 5",right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,C,recorded,day7/sync-a,counts,no_bytes: count raw_bytes,no_bytes: count raw_bytes,right,yes,yes,yes,,,0,0,0.000000,0.0,this run
+rules,D,recorded,day7/sync-a-v2,errors,cut_off: byte 39744,cut_off: byte 39744,right,yes,yes,yes,,errors,1,0,0.000000,0.0,this run
+rules,E,recorded,day9/a-first,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,0,0.000000,0.0,this run
+rules,F,recorded,day9/b-reopen,errors,cut_off: byte 0,cut_off: byte 0,right,yes,yes,yes,,errors,1,0,0.000000,0.0,this run
+rules,G,recorded,day11/03-b-52hz,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,0,0.000000,0.0,this run
+rules,H,made up,late-by-three,sequence,late: arrival 6,late: arrival 6,right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,I,made up,two-missing,sequence,"missing: number 305, number 306","missing: number 305, number 306",right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,J,made up,late-and-missing,sequence,"late: arrival 5; missing: number 612, number 614","late: arrival 5; missing: number 612, number 614",right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,K,made up,repeat-at-the-end,sequence,repeated: arrival 8,repeated: arrival 8,right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,L,made up,restart,sequence,restarted: arrival 5,restarted: arrival 5,right,yes,yes,yes,,sequence,1,0,0.000000,0.0,this run
+rules,M,made up,damaged,sequence + errors,"damaged: byte 480, arrival 11","damaged: byte 480, arrival 11",right,yes,yes,yes,,sequence + errors,2,0,0.000000,0.0,this run
+rules,N,made up,missing-and-damaged,sequence + errors,"missing: number 505; damaged: byte 432, arrival 10","missing: number 505; damaged: byte 432, arrival 10",right,yes,yes,yes,,sequence + errors,2,0,0.000000,0.0,this run
+rules,O,made up,noise,errors,stray_bytes: byte 240,stray_bytes: byte 240,right,yes,yes,yes,,errors,1,0,0.000000,0.0,this run
+rules,P,made up,no-frame,counts,"no_frame: count raw_bytes, count frames","no_frame: count raw_bytes, count frames",right,yes,yes,yes,,,0,0,0.000000,0.0,this run
+"claude-opus-5-6, summary version",A,made up,skip-and-repeat,sequence,late: arrival 5; repeated: arrival 4,the evidence is not enough,abstained,,,,,,0,1,0.009704,3.8,2026-12-24
+"claude-opus-5-6, summary version",B,made up,skip-and-repeat,sequence,"missing: number 44; repeated: arrival 4, arrival 5",the evidence is not enough,abstained,,,,,,0,1,0.011144,3.8,2026-12-24
+"claude-opus-5-6, summary version",C,recorded,day7/sync-a,counts,no_bytes: count raw_bytes,no_bytes: count raw_bytes,right,yes,yes,yes,,,0,1,0.007304,1.8,2026-12-25
+"claude-opus-5-6, summary version",D,recorded,day7/sync-a-v2,errors,cut_off: byte 39744,the evidence is not enough,abstained,,,,,,0,1,0.010148,3.7,2026-12-25
+"claude-opus-5-6, summary version",E,recorded,day9/a-first,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,1,0.009868,3.2,2026-12-25
+"claude-opus-5-6, summary version",F,recorded,day9/b-reopen,errors,cut_off: byte 0,the evidence is not enough,abstained,,,,,,0,1,0.009904,3.5,2026-12-25
+"claude-opus-5-6, summary version",G,recorded,day11/03-b-52hz,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,1,0.009576,2.5,2026-12-25
+"claude-opus-5-6, summary version",H,made up,late-by-three,sequence,late: arrival 6,the evidence is not enough,abstained,,,,,,0,1,0.010624,3.6,2026-12-25
+"claude-opus-5-6, summary version",I,made up,two-missing,sequence,"missing: number 305, number 306",the evidence is not enough,abstained,,,,,,0,1,0.011244,3.8,2026-12-25
+"claude-opus-5-6, summary version",J,made up,late-and-missing,sequence,"late: arrival 5; missing: number 612, number 614",the evidence is not enough,abstained,,,,,,0,1,0.010344,3.5,2026-12-25
+"claude-opus-5-6, summary version",K,made up,repeat-at-the-end,sequence,repeated: arrival 8,the evidence is not enough,abstained,,,,,,0,1,0.009564,2.9,2026-12-25
+"claude-opus-5-6, summary version",L,made up,restart,sequence,restarted: arrival 5,the evidence is not enough,abstained,,,,,,0,1,0.010244,4.3,2026-12-25
+"claude-opus-5-6, summary version",M,made up,damaged,sequence + errors,"damaged: byte 480, arrival 11",the evidence is not enough,abstained,,,,,,0,1,0.011484,3.9,2026-12-25
+"claude-opus-5-6, summary version",N,made up,missing-and-damaged,sequence + errors,"missing: number 505; damaged: byte 432, arrival 10",the evidence is not enough,abstained,,,,,,0,1,0.011044,3.9,2026-12-25
+"claude-opus-5-6, summary version",O,made up,noise,errors,stray_bytes: byte 240,the evidence is not enough,abstained,,,,,,0,1,0.010024,4.0,2026-12-25
+"claude-opus-5-6, summary version",P,made up,no-frame,counts,"no_frame: count raw_bytes, count frames","no_frame: count raw_bytes, count frames",right,yes,yes,yes,,,0,1,0.007324,1.2,2026-12-25
+"claude-opus-5-6, tools version",A,made up,skip-and-repeat,sequence,late: arrival 5; repeated: arrival 4,late: arrival 5; repeated: arrival 4,right,yes,yes,yes,,sequence,1,2,0.020844,3.7,2026-12-24
+"claude-opus-5-6, tools version",B,made up,skip-and-repeat,sequence,"missing: number 44; repeated: arrival 4, arrival 5","missing: number 44; repeated: arrival 4, arrival 5",right,yes,yes,yes,,sequence,1,2,0.022124,5.0,2026-12-24
+"claude-opus-5-6, tools version",C,recorded,day7/sync-a,counts,no_bytes: count raw_bytes,no_bytes: count raw_bytes,right,yes,yes,yes,,,0,1,0.008940,1.1,2026-12-25
+"claude-opus-5-6, tools version",D,recorded,day7/sync-a-v2,errors,cut_off: byte 39744,cut_off: byte 39744,right,yes,yes,yes,,sequence + errors,2,3,0.024804,3.4,2026-12-25
+"claude-opus-5-6, tools version",E,recorded,day9/a-first,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,1,0.011564,2.8,2026-12-25
+"claude-opus-5-6, tools version",F,recorded,day9/b-reopen,errors,cut_off: byte 0,cut_off: byte 0,right,yes,yes,yes,,sequence + errors,2,3,0.026956,4.9,2026-12-25
+"claude-opus-5-6, tools version",G,recorded,day11/03-b-52hz,counts,"clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes","clean: count frames, count missing_seq, count excluded, count bad_crc, count unparsed_bytes",right,yes,yes,yes,,,0,1,0.012012,2.9,2026-12-25
+"claude-opus-5-6, tools version",H,made up,late-by-three,sequence,late: arrival 6,late: arrival 6,right,yes,yes,yes,,sequence,1,2,0.017736,2.6,2026-12-25
+"claude-opus-5-6, tools version",I,made up,two-missing,sequence,"missing: number 305, number 306","missing: number 305, number 306",right,yes,yes,yes,,sequence,1,2,0.017580,2.7,2026-12-25
+"claude-opus-5-6, tools version",J,made up,late-and-missing,sequence,"late: arrival 5; missing: number 612, number 614","late: arrival 5; missing: number 612, number 614",right,yes,yes,yes,,sequence,1,2,0.021396,4.5,2026-12-25
+"claude-opus-5-6, tools version",K,made up,repeat-at-the-end,sequence,repeated: arrival 8,repeated: arrival 8,right,yes,yes,yes,,sequence,1,2,0.019640,4.2,2026-12-25
+"claude-opus-5-6, tools version",L,made up,restart,sequence,restarted: arrival 5,restarted: arrival 5,right,yes,yes,yes,,sequence,1,2,0.017560,2.8,2026-12-25
+"claude-opus-5-6, tools version",M,made up,damaged,sequence + errors,"damaged: byte 480, arrival 11","damaged: byte 480, arrival 11",right,yes,yes,yes,,sequence + errors,2,3,0.025080,3.9,2026-12-25
+"claude-opus-5-6, tools version",N,made up,missing-and-damaged,sequence + errors,"missing: number 505; damaged: byte 432, arrival 10","missing: number 505; damaged: byte 432, arrival 10",right,yes,yes,yes,,sequence + errors,2,3,0.025656,4.1,2026-12-25
+"claude-opus-5-6, tools version",O,made up,noise,errors,stray_bytes: byte 240,stray_bytes: byte 240,right,yes,yes,yes,,sequence + errors,2,3,0.024796,3.7,2026-12-25
+"claude-opus-5-6, tools version",P,made up,no-frame,counts,"no_frame: count raw_bytes, count frames","no_frame: count raw_bytes, count frames",right,yes,yes,yes,,errors,1,2,0.019520,4.0,2026-12-25

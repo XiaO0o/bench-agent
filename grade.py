@@ -116,7 +116,8 @@ def split_runs(head, records, version, cases):
         runs = {None: {"name": "rules", "can_look_up": True, "planned": list(cases)}}
     else:
         runs = {name: {"name": f"{head['model']}, {name} version", "planned": head["cases"],
-                       "can_look_up": VERSIONS[name]} for name in head["versions"]}
+                       "can_look_up": VERSIONS[name], "day": head["started"][:10],
+                       "sent": [head["settings"], head["tools"]]} for name in head["versions"]}
     for run in runs.values():
         run["records"] = {}
         if unknown := [name for name in run["planned"] if name not in cases]:

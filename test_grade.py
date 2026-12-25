@@ -294,14 +294,15 @@ class CommandTests(unittest.TestCase):
                      '{"policy": "rules", "dataset": 1, "cases": [5]}',
                      '{"policy": "rules", "dataset": 1, "cases": [{"case": "A"}]}',
                      '{"policy": "model", "dataset": 1, "cases": ["Z"], "versions": ["tools"]}',
-                     '{"policy": "model", "dataset": 1, "model": "x", "cases": ["Z"], '
+                     '{"policy": "model", "dataset": 1, "model": "x", "cases": ["A"], '
                      '"versions": ["tools"]}'):
             with self.subTest(text):
                 self.file.write_text(text, encoding="utf-8")
                 code, shown = self.run_main(self.file)
                 self.assertEqual(code, 1)
                 self.assertIn("Nothing was graded: ", shown)
-        self.assertIn("the dataset has no case Z", shown)
+        self.write_model(lambda lines: lines[0].update(cases=["A", "B", "Z"]))
+        self.assertIn("the dataset has no case Z", self.run_main(self.file)[1])
         self.write_model(lambda lines: lines[0].update(policy="another"))
         self.assertIn("saved is not a file that batch.py or", self.run_main(self.file)[1])
         self.assertIn("No such file", self.run_main(self.file.with_name("missing"))[1])

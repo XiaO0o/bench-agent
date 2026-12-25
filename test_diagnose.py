@@ -14,11 +14,13 @@ from unittest.mock import patch
 import database
 from answers import load_answers
 from dataset import load_frozen
-from diagnose import SAVED, duration, main, rows
+from diagnose import duration, main, rows
 from importer import import_all
+from model import RESULTS
 from rules import CHECKS, judge
 from simulator import replay
 
+SAVED = RESULTS / "d11-opus-ab.jsonl"
 CLEAN = {"raw_bytes": 480, "frames": 10} | dict.fromkeys(CHECKS, 0)
 CASE_A = """\
 Record    case A of dataset version 1, made up in cases.py: skip-and-repeat
@@ -266,6 +268,20 @@ class DiagnoseTests(unittest.TestCase):
                 self.assertTrue(text.startswith("Not tested: "))
                 self.assertIn(reason, text)
                 self.assertIn("Only live.py asks a model, and that costs money.", text)
+
+    def test_the_saved_run_is_looked_for_in_every_file(self):
+        head, *runs = SAVED.read_text(encoding="utf-8").splitlines()
+        (self.folder / "a.jsonl").write_text("\n".join([head, runs[1]]), encoding="utf-8")
+        (self.folder / "b.jsonl").write_text("\n".join([head, runs[3]]), encoding="utf-8")
+        with patch("diagnose.RESULTS", self.folder):
+            code, text = self.run_main("B", "--policy", "tools")
+            self.assertEqual((code, "tools version, saved on 2026-12-24" in text), (0, True))
+            self.assertEqual(self.run_main("D", "--policy", "tools"), (1, (
+                "Not tested: no saved run holds an answer to D by the tools version. Only live.py "
+                "asks a model, and that costs money.\n")))
+            (self.folder / "a.jsonl").write_text("no JSON", encoding="utf-8")
+            self.assertIn("Not tested: a.jsonl is not a file that live.py saved. ",
+                          self.run_main("B", "--policy", "tools")[1])
 
     def test_a_person_can_decide_by_hand(self):
         with patch("builtins.input", side_effect=["errors", "finish", "44 is late"]):

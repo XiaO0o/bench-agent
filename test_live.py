@@ -14,10 +14,8 @@ from agent import Stopped
 from batch import SECONDS, compare, run_case
 from dataset import load_cases, load_frozen
 from live import APPROVED, VERSIONS, connect, main
-from model import MODEL, Budget, ask_model
+from model import MODEL, RESULTS, Budget, ask_model, build_request
 from test_model import answers, looks_up, says
-
-FIRST_RUN = Path(__file__).parent / "results" / "d11-opus-ab.jsonl"
 
 
 class AnthropicError(Exception):
@@ -53,9 +51,10 @@ def service(*replies):
     return package
 
 
-# The summary version answers A and B, then the tool version does.
-GOOD = [answers(), answers(),
+# Both versions answer A, then both answer B.
+GOOD = [answers(),
         looks_up("sequence"), answers(("late", ["arrival 5"]), ("repeated", ["arrival 4"])),
+        answers(),
         looks_up("sequence"), looks_up("errors"), answers(("missing", ["number 44"]))]
 
 
@@ -96,40 +95,46 @@ class LiveTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.file = Path(folder.name) / "new" / "first.jsonl"
 
-    def run_main(self, package, *cases, spend="10", save=True):
-        """Return the exit code and the screen."""
+    def run_main(self, package, *cases, spend="10", save=True, results=None):
+        """Return the exit code and the screen. The new file is in results if nothing is said."""
         argv = [*cases, *(["--spend", spend] if spend else []),
                 *(["--save", str(self.file)] if save else [])]
         with redirect_stdout(io.StringIO()) as screen, redirect_stderr(screen), \
-                patch.dict(sys.modules, anthropic=package):
+                patch.dict(sys.modules, anthropic=package), \
+                patch("live.RESULTS", results or self.file.parent):
             try:
                 code = main(argv)
             except SystemExit as stop:
                 code = stop.code
         return code, " ".join(screen.getvalue().split())
 
+    def saved_as(self, name):
+        text = self.file.with_name(name).read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines()]
+
     def saved(self):
-        return [json.loads(line) for line in self.file.read_text(encoding="utf-8").splitlines()]
+        return self.saved_as(self.file.name)
 
     def test_both_versions_answer_every_case(self):
         code, text = self.run_main(service(*GOOD), "a", "B", "A")
         self.assertEqual(code, 0, text)
-        self.assertIn("Version: summary A differs summary only the evidence is not enough", text)
-        self.assertIn("Version: tools A right sequence late: arrival 5; repeated: arrival 4", text)
-        self.assertIn("0 of 2 answers agree with the key. Failed runs: 0. Requests: 2. "
-                      "Cost: 0.0280 dollars.", text)
-        self.assertIn("1 of 2 answers agree with the key. Failed runs: 0. Requests: 5. "
-                      "Cost: 0.0700 dollars.", text)
+        self.assertTrue(text.startswith(
+            "A summary abstained counts only the evidence is not enough A tools right sequence "
+            "late: arrival 5; repeated: arrival 4 B summary abstained counts only the evidence is "
+            "not enough B tools wrong sequence + errors missing: number 44 left out repeated: "
+            "arrival 4, arrival 5 summary 0 right, 0 wrong, 2 abstained, 0 failed. Requests: 2. "
+            "Cost: 0.0280 dollars. tools 1 right, 1 wrong, 0 abstained, 0 failed. Requests: 5. "
+            "Cost: 0.0700 dollars. Total cost: "), text)
         self.assertIn("Total cost: 0.0980 of 10.00 dollars. Saved in", text)
         head, *runs = self.saved()
         self.assertEqual((head["model"], head["package"], head["dataset"], head["limit_dollars"]),
                          (MODEL, "anthropic 1.2.3", 1, 10))
-        self.assertEqual([[run["version"], run["case"]] for run in runs],
-                         [[version, case] for version in head["versions"]
-                          for case in head["cases"]])
+        self.assertEqual([[run["case"], run["version"]] for run in runs],
+                         [[case, version] for case in head["cases"]
+                          for version in head["versions"]])
         self.assertEqual([[call["tools"] for call in run["calls"]] for run in runs],
-                         [[[]], [[]], [["sequence", "errors"], ["errors"]],
-                          [["sequence", "errors"], ["errors"], []]])
+                         [[[]], [["sequence", "errors"], ["errors"]],
+                          [[]], [["sequence", "errors"], ["errors"], []]])
         self.assertEqual(runs[3]["queries"], ["sequence", "errors"])
         self.assertEqual(runs[3]["differs"], ["left out repeated: arrival 4, arrival 5"])
 
@@ -149,22 +154,62 @@ class LiveTests(unittest.TestCase):
         replies = [call["reply"] for run in runs for call in run["calls"]]
         self.assertEqual(replies, [reply | {"request_id": "req_1"} for reply in GOOD])
 
-    def test_a_failure_after_the_first_reply_counts_and_the_run_goes_on(self):
-        package = service(answers(), APITimeoutError(), says("max_tokens"), RateLimitError())
+    def test_a_failure_after_a_reply_counts_and_the_run_goes_on(self):
+        package = service(answers(), APITimeoutError(), says("max_tokens"),
+                          looks_up("sequence"), RateLimitError())
         code, text = self.run_main(package, "A", "B")
         self.assertEqual(code, 0, text)
         self.assertEqual([run["failure"] for run in self.saved()[1:]],
                          [None, "timeout", "no_reply", "no_reply"])
-        self.assertIn("B failed summary only timeout: no reply within 50 seconds", text)
-        self.assertIn("0 of 2 answers agree with the key. Failed runs: 2. Requests: 2.", text)
+        self.assertIn("A tools failed counts only timeout: no reply within 50 seconds", text)
+        self.assertIn("tools 0 right, 0 wrong, 0 abstained, 2 failed. Requests: 3.", text)
+
+    def test_a_case_without_any_reply_stays_open_and_ends_the_run(self):
+        code, text = self.run_main(service(*GOOD[:3], RateLimitError("Too many")), "A", "B")
+        self.assertEqual(code, 1)
+        self.assertIn("Saved in ", text)
+        self.assertIn("The run stopped early at case B, summary version: RateLimitError To go on "
+                      "from there, use the same command with a new file.", text)
+        self.assertEqual([(run["case"], run["version"]) for run in self.saved()[1:]],
+                         [("A", "summary"), ("A", "tools")])
 
     def test_when_the_money_runs_out_nothing_more_is_sent(self):
         package = service(says("end_turn", tokens=(1000, 7000)))
         code, text = self.run_main(package, "A", "B", spend="0.3")
-        self.assertEqual((code, len(package.sent)), (0, 1), text)
-        self.assertEqual([run["failure"] for run in self.saved()[1:]],
-                         ["bad_answer", *["over_budget"] * 3])
+        self.assertEqual((code, len(package.sent)), (1, 1), text)
+        self.assertEqual([run["failure"] for run in self.saved()[1:]], ["bad_answer"])
         self.assertIn("Total cost: 0.1440 of 0.30 dollars.", text)
+        self.assertIn("The run stopped early at case A, tools version: the next request can cost "
+                      "0.18", text)
+
+    def test_the_same_question_is_never_asked_twice(self):
+        self.run_main(service(*GOOD[:3], looks_up("sequence"), RateLimitError()), "A", "B")
+        self.file = self.file.with_name("second.jsonl")
+        first = self.saved_as("first.jsonl")
+        self.assertEqual([(run["case"], run["version"]) for run in first[1:]],
+                         [("A", "summary"), ("A", "tools"), ("B", "summary")])
+        package = service(*GOOD[4:])
+        code, text = self.run_main(package, "A", "B")
+        self.assertEqual((code, len(package.sent)), (0, 3), text)
+        self.assertIn("What has a saved answer is not asked again. B tools ", text)
+        head, *runs = self.saved()
+        self.assertEqual((head["cases"], head["versions"], len(runs)), (["B"], ["tools"], 1))
+        package, self.file = service(*GOOD), self.file.with_name("third.jsonl")
+        self.assertEqual(self.run_main(package, "B", "A"), (1, (
+            "Nothing was asked. All of this has a saved answer, and only the first counts.")))
+        self.assertEqual((package.sent, self.file.exists()), ([], False))
+
+    def test_a_question_with_other_settings_is_a_new_one(self):
+        self.run_main(service(*GOOD), "A", "B")
+        first, self.file = self.file, self.file.with_name("second.jsonl")
+        head, *runs = self.saved_as("first.jsonl")
+        for change in ({"model": "other"}, {"settings": {}}, {"tools": []}):
+            with self.subTest(change=change):
+                first.write_text("\n".join(map(json.dumps, [head | change, *runs])),
+                                 encoding="utf-8")
+                package = service(*GOOD)
+                self.assertEqual((self.run_main(package, "A", "B")[0], len(package.sent)), (0, 7))
+                self.file.unlink()
 
     def test_without_a_first_reply_the_model_counts_as_not_tested(self):
         for error, spend, reason in (
@@ -176,7 +221,7 @@ class LiveTests(unittest.TestCase):
                 package = service(error, *GOOD)
                 code, text = self.run_main(package, "A", "B", spend=spend)
                 self.assertEqual((code, self.file.exists()), (1, False), text)
-                self.assertIn(f"Not tested: {reason}", text)
+                self.assertIn(f"Not tested: case A, summary version: {reason}", text)
                 self.assertLessEqual(len(package.sent), 1)
 
     def test_without_the_package_nothing_is_tested(self):
@@ -185,15 +230,42 @@ class LiveTests(unittest.TestCase):
         self.assertIn("Not tested: ModuleNotFoundError: import of anthropic halted", text)
 
     def test_only_agreed_cases_can_be_sent(self):
-        for names, refused in ((["A", "C"], "C"), (["Z", "b", "D"], "Z, D")):
+        for names, refused in ((["A", "Z"], "Z"), (["1", "b", "day7/sync-a"], "1, DAY7/SYNC-A")):
             package = service(*GOOD)
             code, text = self.run_main(package, *names)
             self.assertEqual((code, package.sent, self.file.exists()), (2, [], False))
             self.assertIn(f"{refused} must not be sent", text)
 
-    def test_the_agreed_cases_hold_no_recorded_data(self):
-        kinds = {row["case"]: row["kind"] for row in load_frozen()["cases"]}
-        self.assertEqual({kinds[name] for name in APPROVED}, {"synthetic"})
+    def test_no_held_out_case_can_be_sent(self):
+        sides = {side: [row["case"] for row in load_frozen()["cases"] if row["split"] == side]
+                 for side in ("development", "held_out")}
+        self.assertEqual(list(APPROVED), sides["development"])
+        for name in sides["held_out"]:
+            package = service(*GOOD)
+            code, text = self.run_main(package, name)
+            self.assertEqual((code, package.sent), (2, []))
+            self.assertIn("must not be sent", text)
+
+    def test_a_request_holds_counts_numbers_and_positions_only(self):
+        fields = {"summary": {"raw_bytes", "frames", "missing_seq", "excluded", "bad_crc",
+                              "unparsed_bytes"},
+                  "sequence": {"boot", "position", "first", "last"},
+                  "errors": {"offset", "size", "after", "reason"}}
+        reasons = {"no_header", "bad_header", "bad_crc", "incomplete"}
+        _, seen, _ = load_cases()
+        for name in APPROVED:
+            evidence = {part: seen[name][part] for part in fields}
+            request = build_request(seen[name]["question"], evidence, True)
+            sent = json.loads(request["messages"][0]["content"])
+            with self.subTest(case=name):
+                self.assertEqual(sent.pop("question"), seen["A"]["question"])
+                self.assertEqual(set(sent), set(fields))
+                rows = [("summary", sent["summary"])] + [
+                    (part, row) for part in ("sequence", "errors") for row in sent[part]]
+                for part, row in rows:
+                    self.assertEqual(set(row), fields[part])
+                    words = {value for value in row.values() if not isinstance(value, int)}
+                    self.assertLessEqual(words, reasons)
 
     def test_a_run_needs_a_limit_and_a_new_file(self):
         for spend in ("0", "-1", "nan", "inf", "one"):
@@ -207,13 +279,33 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((self.run_main(package, "A", **missing)[0], package.sent), (2, []))
 
     def test_an_earlier_result_is_never_overwritten(self):
-        self.file.parent.mkdir()
-        self.file.write_text("earlier", encoding="utf-8")
+        self.run_main(service(*GOOD), "A")
+        earlier = self.file.read_bytes()
         package = service(*GOOD)
-        code, text = self.run_main(package, "A")
+        code, text = self.run_main(package, "B")
         self.assertEqual((code, package.sent), (1, []))
         self.assertIn("Not tested: FileExistsError", text)
-        self.assertEqual(self.file.read_text(encoding="utf-8"), "earlier")
+        self.assertEqual(self.file.read_bytes(), earlier)
+
+    def test_answers_are_only_saved_where_they_are_found_again(self):
+        folder = self.file.parent
+        for file in (folder / "run.json", folder / "run", folder.parent / "run.jsonl",
+                     folder / "more" / "run.jsonl"):
+            package = service(*GOOD)
+            with self.subTest(file=file):
+                self.file = file
+                code, text = self.run_main(package, "A", results=folder)
+                self.assertEqual((code, package.sent, file.exists()), (2, [], False))
+                self.assertIn("save it as new/NAME.jsonl.", text)
+
+    def test_nothing_is_asked_while_an_earlier_result_cannot_be_read(self):
+        self.file.parent.mkdir()
+        for text in ("no JSON", "{}", "[]", '{"policy": "model", "cases": []}'):
+            self.file.with_name("earlier.jsonl").write_text(text, encoding="utf-8")
+            package = service(*GOOD)
+            self.assertEqual(self.run_main(package, "A"), (1, (
+                "Not tested: ValueError: earlier.jsonl does not show what was asked before")))
+            self.assertEqual((package.sent, self.file.exists()), ([], False))
 
     def test_nothing_runs_if_the_cases_are_not_the_frozen_ones(self):
         package = service(*GOOD)
@@ -224,13 +316,13 @@ class LiveTests(unittest.TestCase):
 
 
 class SavedRunTests(unittest.TestCase):
-    def test_the_first_run_can_be_recomputed_from_its_replies(self):
+    def test_every_saved_run_can_be_recomputed_from_its_replies(self):
         """The replies of the real model go through the same program again, without a network."""
         _, seen, key = load_cases()
-        head, *runs = map(json.loads, FIRST_RUN.read_text(encoding="utf-8").splitlines())
-        self.assertEqual([(run["version"], run["case"]) for run in runs],
-                         [(version, case) for version in VERSIONS for case in APPROVED])
-        for run in runs:
+        saved = [[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                 for path in sorted(RESULTS.glob("*.jsonl"))]
+        self.assertGreaterEqual(len(saved), 1)
+        for head, run in [(head, run) for head, *runs in saved for run in runs]:
             with self.subTest(version=run["version"], case=run["case"]):
                 replies = iter([call["reply"] for call in run["calls"]])
                 policy, calls = ask_model(lambda request, replies=replies: next(replies),
@@ -242,7 +334,7 @@ class SavedRunTests(unittest.TestCase):
                                  [call["dollars"] for call in run["calls"]])
                 for name in ("status", "queries", "claims", "evidence"):
                     self.assertEqual(record[name], run[name])
-                self.assertEqual(compare(record["claims"], key[run["case"]]["claims"]),
+                self.assertEqual(compare(record["claims"] or {}, key[run["case"]]["claims"]),
                                  run["differs"])
 
 

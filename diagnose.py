@@ -18,10 +18,9 @@ from evidence import visible_counts
 from findings import CAUSES, FINDINGS, LIMITS, NEEDED
 from lab import span
 from locate import locate
-from model import QUERIES, VERSIONS, play_back
+from model import QUERIES, RESULTS, VERSIONS, find_saved, play_back
 from rules import decide, judge
 
-SAVED = Path(__file__).parent / "results" / "d11-opus-ab.jsonl"
 SHOWN = 10  # Lines printed from a long list. The rest is only counted.
 
 
@@ -153,8 +152,9 @@ def main(argv=None):
     cli.add_argument("--policy", choices=["rules", "manual", *VERSIONS], default="rules",
                      help="who decides: the rules, you by hand, a model that gets only the "
                           "summary, or a model that can look things up with its tools")
-    cli.add_argument("--saved", type=Path, default=SAVED, metavar="FILE",
-                     help="the saved run that holds the replies of the model")
+    cli.add_argument("--saved", type=Path, metavar="FILE",
+                     help="a saved run with the replies of the model. The default is to look for "
+                          "it in results")
     cli.add_argument("--db", type=Path, default=DATABASE, help="database file")
     args = cli.parse_args(argv)
     try:
@@ -170,9 +170,10 @@ def main(argv=None):
 
     policy, about, seconds = decide, "rules", None
     if args.policy != "rules":
+        name = row["case"] if row else args.record
         try:
-            policy, about, seconds = play_back(args.saved, row["case"] if row else args.record,
-                                               args.policy)
+            saved = args.saved or find_saved(RESULTS, name, args.policy)
+            policy, about, seconds = play_back(saved, name, args.policy)
         except (OSError, ValueError) as error:
             print(f"Not tested: {error}. Only live.py asks a model, and that costs money.")
             return 1

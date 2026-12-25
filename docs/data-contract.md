@@ -1,12 +1,12 @@
 # Data contract
 
 Draft, December 25, 2026. It covers runs, counts, files, evidence, diagnosis cases, grades,
-what a model is sent and how a report leads back to its sources.
+the comparison of methods, what a model is sent and how a report leads back to its sources.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
 both against the source records, and [database.py](../database.py) keeps the result in
 SQLite. [diagnose.py](../diagnose.py) lets the rules or a saved model run diagnose one record
-and prints every step.
+and prints every step. [report.py](../report.py) compares all methods on the same cases.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -325,21 +325,26 @@ A saved file always holds all cases and is never overwritten.
 
 ## A run that costs money
 
-Only `live.py` uses a network. It accepts the cases A and B, which are made up. The other
-development cases wait until a spending limit for them is agreed. Of the recorded ones, only
-counts, sequence numbers and byte positions may be sent.
+Only `live.py` uses a network. It accepts the 16 development cases and refuses every other one.
+Of the recorded ones, C to G, only counts, sequence numbers and byte positions are sent.
 
+- Each version is asked about a case once. A case with a saved record in `results` is skipped,
+  unless the model, the settings or the queries are different now.
+- Both versions answer a case before the next one starts. If a run stops early, they can still
+  be compared on the same cases.
 - Each request is sent once and given up after 50 seconds, before the loop gives up.
 - Before each request, the most it can cost is added to the money spent so far. If the sum is
-  above `--spend`, the run ends with `over_budget`. The price of the reply then takes the place
-  of that maximum. A request without a reply keeps counting in full, as it may still be charged.
-- As long as no reply has arrived, a failure means that there is no sign-in, no network or no
-  credit. The model then counts as not tested and nothing is saved. After the first reply, every
-  failure counts.
+  above `--spend`, the request is not sent. The price of the reply then takes the place of that
+  maximum. A request without a reply keeps counting in full, as it may still be charged.
+- A case without any reply counts as not asked. There is no sign-in, no network or no money, and
+  that says nothing about the model. The run ends there and keeps what it has. The same command
+  with a new file goes on with the rest.
+- After the first reply to a case, every failure counts. So does a reply that takes too long, if
+  the service has replied before.
 
-`--save` writes a new file with one JSON object on each line. The first line holds what all
-requests share: model, settings, queries, package, dataset version, time and limit. Every other
-line is the record of one case, with `version` and `calls` added.
+`--save` writes a new file in `results` with one JSON object on each line. The first line holds
+what all requests share: model, settings, queries, package, dataset version, time and limit.
+Every other line is the record of one case, with `version` and `calls` added.
 
 | Field of a call | Meaning |
 |---|---|
@@ -483,6 +488,35 @@ needs a person.
 Four answers were scored by hand before the grader was written, and it has to give the same
 marks. Its tests also spoil the answer key in 180 ways. Each time, exactly the checks that watch
 for this mistake have to fail.
+
+## Comparison of methods
+
+`python3 -B report.py` makes every case again and stops if one differs from the frozen version.
+Then the rules answer, and the answers of the model are read from all files in `results` that
+`live.py` saved. The result is [development.csv](../reports/development.csv), with one row for
+each method and each planned case.
+
+| Column | Meaning |
+|---|---|
+| `method`, `case` | Who answered, and what |
+| `kind`, `source` | `recorded` or `made up`, and the capture or template it comes from |
+| `needs` | The queries that show what the right answer cites, or `counts` |
+| `expected`, `answer` | The right answer and the given one. Without an answer, the field is empty. |
+| `outcome` | One of the five outcomes above |
+| `findings`, `evidence`, `no_cause` | `yes` or `no` for each check, empty if there was no answer to check |
+| `remarks` | What was wrong, or why the run failed |
+| `looked_up`, `queries` | The queries it made, and how many |
+| `requests`, `dollars`, `seconds` | What the answer took. The rules send no request. |
+| `ran` | `this run`, or the day on which the model was asked |
+
+[development.md](../reports/development.md) is counted from the rows of this file and from
+nothing else, so every total can be counted again.
+
+- Every method has the same plan. A case that was not run keeps its row and stays in the total.
+- Methods are only compared on the cases that all of them ran.
+- Only the first answer to a case counts. The program stops if a case was asked twice, or if two
+  files of one version differ in the instructions, the settings or the queries.
+- A query was not needed if the right answer cites nothing that only this query shows.
 
 ## Dataset version
 
