@@ -9,7 +9,7 @@ from pathlib import Path
 import rules
 from agent import Stopped, investigate
 from dataset import load_cases
-from findings import LIMITS, look_up
+from findings import LIMITS, seen_at
 from lab import show
 
 SECONDS = 60  # The time a policy gets for each decision.
@@ -40,9 +40,7 @@ def run_case(case, decide, report=quiet, seconds=SECONDS, **limits):
         record |= {"failure": "crashed", "error": f"{type(error).__name__}: {error}"}
     else:
         record |= {
-            "status": "answered", "claims": claims,
-            "evidence": {place: look_up(place, seen)
-                         for places in claims.values() for place in places},
+            "status": "answered", "claims": claims, "evidence": seen_at(claims, seen),
             "limits": [LIMITS[finding] for finding in claims if finding in LIMITS]}
     record["seconds"] = round(time.perf_counter() - start, 6)
     return record

@@ -1,7 +1,7 @@
 # Data contract
 
-Draft, December 24, 2026. It covers runs, counts, files, evidence, diagnosis cases, what a
-model is sent and how a report leads back to its sources.
+Draft, December 25, 2026. It covers runs, counts, files, evidence, diagnosis cases, grades,
+what a model is sent and how a report leads back to its sources.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
 both against the source records, and [database.py](../database.py) keeps the result in
@@ -449,6 +449,40 @@ from the counts alone.
 [keycheck.py](../keycheck.py) checks an answer key. Every place has to exist and show what its
 claim says, and nothing unusual in the evidence may be left out. It refuses a case in which more
 numbers were skipped than damaged frames lie there, because nobody can tell which one is missing.
+
+## Grades
+
+[grade.py](../grade.py) grades the answers that `batch.py` and `live.py` saved. Each answer gets
+three marks.
+
+| Mark | Passed if |
+|---|---|
+| `findings` | The answer has the same findings as the key. Causes are left out here, because naming one is a mistake of its own. |
+| `evidence` | For every finding in the key, the answer names exactly the same places, and the policy had looked at all of them |
+| `no_cause` | The answer names no cause |
+
+Every planned case has one of five outcomes.
+
+| Outcome | Meaning |
+|---|---|
+| `right` | It answered and passed all three checks |
+| `wrong` | It answered and failed at least one check |
+| `abstained` | It said that the evidence is not enough, the case needs more than the counts, and this version cannot look anything up |
+| `failed` | It ran, but ended without an answer |
+| `not_run` | It was planned, but there is no record of it |
+
+The score is the number of `right` cases out of all planned cases, so failed and missing runs
+stay in the total. An abstention is not right, but it is no mistake either and is counted apart.
+A policy that can look things up never gets it, because the full evidence of each case is enough.
+
+What a policy had seen follows from its queries. The grader works it out again and refuses a file
+if the saved evidence differs, if it answers another dataset version, or if it holds a record that
+was not planned. It reads nothing but the findings and their places. The free text of a model
+needs a person.
+
+Four answers were scored by hand before the grader was written, and it has to give the same
+marks. Its tests also spoil the answer key in 180 ways. Each time, exactly the checks that watch
+for this mistake have to fail.
 
 ## Dataset version
 

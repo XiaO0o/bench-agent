@@ -101,3 +101,8 @@ def look_up(place, observations):
         if kind == "number" and 0 <= wanted - part["first"] <= length:
             arrivals.append(f"arrival {part['position'] + wanted - part['first']}")
     return (", ".join(arrivals) or "in no valid frame") if kind == "number" else None
+
+
+def seen_at(claims, observations):
+    """Return what a policy has seen at each place that its answer names."""
+    return {place: look_up(place, observations) for places in claims.values() for place in places}
