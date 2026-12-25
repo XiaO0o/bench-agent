@@ -3,7 +3,7 @@
 import unittest
 
 from cases import CASES
-from findings import CAUSES, FINDINGS, LIMITS, check_form, look_up
+from findings import CAUSES, FINDINGS, LIMITS, NEEDED, check_form, look_up
 from importer import read_object
 
 SEEN = read_object(CASES)
@@ -12,6 +12,7 @@ SEEN = read_object(CASES)
 class FormTests(unittest.TestCase):
     def test_every_finding_states_what_it_leaves_open(self):
         self.assertEqual(list(LIMITS), list(FINDINGS))
+        self.assertEqual(list(NEEDED), list(FINDINGS))
         self.assertFalse(CAUSES.keys() & FINDINGS)
 
     def test_an_answer_with_places_is_accepted(self):

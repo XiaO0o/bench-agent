@@ -100,14 +100,17 @@ ORDER BY MIN(runs.rowid)
 
 def open_database(path=DATABASE):
     db = sqlite3.connect(path)
-    version, = db.execute("PRAGMA user_version").fetchone()
-    if version != VERSION and db.execute("SELECT 1 FROM sqlite_master").fetchone():
+    try:
+        version, = db.execute("PRAGMA user_version").fetchone()
+        if version != VERSION and db.execute("SELECT 1 FROM sqlite_master").fetchone():
+            raise SystemExit(f"{Path(path).name} has the tables of an older version. "
+                             "Delete it and import again.")
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        db.executescript(f"{SCHEMA} PRAGMA user_version = {VERSION};")
+    except BaseException:  # An older version, for example, or no database at all.
         db.close()
-        raise SystemExit(f"{Path(path).name} has the tables of an older version. "
-                         "Delete it and import again.")
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    db.executescript(f"{SCHEMA} PRAGMA user_version = {VERSION};")
+        raise
     return db
 
 

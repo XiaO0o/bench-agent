@@ -11,11 +11,10 @@ from pathlib import Path
 from agent import Stopped
 from batch import SECONDS, compare, describe, run_case
 from dataset import load_cases
-from model import MODEL, QUERIES, SETTINGS, Budget, ask_model
+from model import MODEL, QUERIES, SETTINGS, VERSIONS, Budget, ask_model
 
 SERVICE = "https://api.anthropic.com"  # Nothing is sent to any other address.
-APPROVED = ("A", "B")  # Made-up cases. Recorded data needs a new agreement before it is sent.
-VERSIONS = {"summary": False, "tools": True}  # Can this version of the model look things up?
+APPROVED = ("A", "B")  # Made-up cases. The others wait until their spending limit is agreed.
 
 
 def connect(seconds=SECONDS - 10):

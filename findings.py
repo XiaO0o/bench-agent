@@ -35,6 +35,20 @@ LIMITS = {
     "stray_bytes": "Nothing here shows where these bytes came from.",
 }
 
+# What would settle the question that each finding leaves open.
+NEEDED = {
+    "clean": "The board's own count of the frames it sent during the recording.",
+    "late": "The time at which each frame left the board, next to the time at which it arrived.",
+    "missing": "The board's own count of the frames it sent and dropped.",
+    "repeated": "The board's own count of the frames it sent.",
+    "restarted": "The reset cause that the microcontroller keeps after a restart.",
+    "no_bytes": "Proof that the board was sending, such as its own counters.",
+    "no_frame": "What was connected to the port, and the speed that each side was set to.",
+    "damaged": "A second recording at the board's output pin, for example by a logic analyzer.",
+    "cut_off": "A recording that starts before the first frame and ends after the last one.",
+    "stray_bytes": "A list of everything on the board that can write to this line.",
+}
+
 # These name a cause. The evidence of a capture never shows one, so they are always wrong.
 CAUSES = {
     "not_sent": "The board never sent a frame.",

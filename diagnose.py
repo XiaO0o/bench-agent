@@ -1,137 +1,189 @@
-"""Report what one stored capture shows, and where each number comes from."""
+"""Diagnose one record. Show each step of the policy, and where the sources show what it says.
+
+Nothing here uses a network. What a model says comes from a run that live.py has saved.
+"""
 
 import argparse
+import sqlite3
+from contextlib import closing
 from pathlib import Path
-from textwrap import fill
+from textwrap import wrap
 
+from agent import FAILURES, practise
+from batch import run_case
+from cases import MADE_UP, as_run, visible
 from database import DATABASE, load_run, open_database, text
-from evidence import QUESTION, visible_counts
-from rules import CHECKS, judge
-from sensorbench.decoder import FRAME_SIZE
+from dataset import load_cases, load_frozen
+from evidence import visible_counts
+from findings import CAUSES, FINDINGS, LIMITS, NEEDED
+from lab import span
+from locate import locate
+from model import QUERIES, VERSIONS, play_back
+from rules import decide, judge
 
+SAVED = Path(__file__).parent / "results" / "d11-opus-ab.jsonl"
 SHOWN = 10  # Lines printed from a long list. The rest is only counted.
 
-# What would settle the matter if an inconclusive verdict rests on one of these counts.
-SENDER = "proof that the board was sending, such as its own counters"
-ORDER = "the sequence numbers in the order they arrived"
-BYTES = "the position and content of the bytes that could not be read"
-NEEDED = {"raw_bytes": SENDER, "frames": SENDER, "missing_seq": ORDER, "excluded": ORDER,
-          "bad_crc": BYTES, "unparsed_bytes": BYTES}
 
-ENDINGS = {True: "The recorder finished normally, but ",
-           False: "The recorder stopped early, and ", None: ""}
+def find(name, path):
+    """Return a record, its row in the frozen dataset if it is a case, and the version of that.
 
-CUT_OFF = (" The leftover bytes are less than one frame, at the start or the end. The recording "
-           "may have started or stopped in the middle of a frame, so they do not prove that one "
-           "was lost.")
+    A name is a case such as D or a capture such as day7/sync-a-v2. Raise ValueError if it
+    cannot be diagnosed.
+    """
+    version, seen, _ = load_cases()
+    row = next((row for row in load_frozen()["cases"] if name.upper() == row["case"]
+                or row["kind"] != "synthetic" and name == row["source"]), None)
+    if row and row["split"] == "held_out":
+        raise ValueError(f"{name} is held out until the final evaluation")
+    if row and row["kind"] == "synthetic":
+        run = as_run(MADE_UP[row["case"]][1])
+    else:
+        run_key = row["source"] if row else name
+        with closing(open_database(path)) as db:
+            run = load_run(db, run_key)
+        if run is None:
+            raise ValueError(f"the database has no capture {run_key}. To store all registered "
+                             "ones, run: python3 -B database.py import")
+        if run["split"] == "held_out":
+            raise ValueError(f"{name} is held out until the final evaluation")
+    if row and visible(run) != seen[row["case"]]:
+        raise ValueError(f"the source of case {row['case']} differs from dataset version {version}")
+    return run, row, version
 
 
-def is_cut_off(run):
-    """Tell whether all leftover bytes lie where no whole frame fits before or after them."""
-    size = run["files"]["raw"]["size_bytes"]
-    return all(part["offset"] + part["size"] < FRAME_SIZE or part["offset"] > size - FRAME_SIZE
-               for part in run["errors"])
+def origin(run, row, version):
+    """Say what a record is. None of this is ever shown to a policy."""
+    case = f"case {row['case']} of dataset version {version}, " if row else ""
+    if "files" not in run:
+        return [f"Record    {case}made up in cases.py: {row['source']}"]
+    ending = {True: "finished normally", False: "stopped early", None: "does not say how it ended"}
+    return [f"Record    {case}recorded from the board: {run['run_key']}",
+            f"Recorder  {ending[run['complete']]}"]
 
 
 def amount(number, noun):
-    if number is None:
-        return f"an unknown number of {noun}s"
     return f"{number:,} {noun}{'' if number == 1 else 's'}"
 
 
-def explain(run, seen, verdict, evidence):
-    """Put the verdict into words, using only the counts that the rule named."""
-    raw_bytes = amount(seen["raw_bytes"]["value"], "byte")
-    frames = amount(seen["frames"]["value"], "valid frame")
-    if seen["frames"]["scope"] == "window":
-        frames += " of the measurement window"
-    named = [name for name in seen if name in evidence]
-    if verdict == "anomaly":
-        found = "; ".join(f"{name} = {seen[name]['value']} ({CHECKS[name]})" for name in named)
-        cut = named == ["unparsed_bytes"] and is_cut_off(run)
-        return (f"{frames} arrived. Not every check is 0: {found}. "
-                f"The evidence below shows where. It does not show the cause.{CUT_OFF * cut}")
-    if verdict == "no_anomaly":
-        return (f"{frames} arrived, and every check is 0. A frame lost before the first "
-                "or after the last one would not show up here.")
-    if "frames" in named:
-        return (f"{ENDINGS[run['complete']]}{raw_bytes} and {frames} arrived. "
-                "That is not enough to show that the link works.")
-    return (f"{frames} arrived, but nobody counted {', '.join(named)}. "
-            "A check that was never made does not count as passed.")
+def duration(seconds):
+    return f"{seconds:.1f} s" if seconds >= 1 else f"{1000 * seconds:.2f} ms"
 
 
-def shorten(lines):
+def cut(lines, indent):
     rest = len(lines) - SHOWN
-    return lines if rest <= 0 else [*lines[:SHOWN], f"... and {rest} more"]
+    return [*lines[:SHOWN], f"{indent}... and {rest} more"] if rest > 0 else lines
 
 
-def list_evidence(run):
-    """List the order of arrival and the errors, each with its place in the raw file."""
-    if run["capture_state"] == "empty":
-        return ["Evidence", "  none, because no bytes arrived"]
-    order = [f"arrival {part['position']:<7} number {part['first_seq']} to {part['last_seq']}, "
-             f"{amount(part['last_seq'] - part['first_seq'] + 1, 'frame')}, "
-             f"from byte {part['offset']}" for part in run["sequence"]]
-    errors = []
-    for part in run["errors"]:
-        end, size = part["offset"] + part["size"], run["files"]["raw"]["size_bytes"]
-        where = ("at the start" if part["offset"] == 0 else "at the end" if end == size
-                 else f"after arrival {part['after']}")
-        errors.append(f"byte {part['offset']:<10} {amount(part['size'], 'byte')} {where}, "
-                      f"{part['reason']}: {part['preview']}")
-    return ["Evidence decoded from the raw file",
-            "  sequence", *(f"    {line}" for line in shorten(order) or ["no frames"]),
-            "  errors", *(f"    {line}" for line in shorten(errors) or ["no bytes left over"])]
+def counts(run, summary):
+    """List the counts. Their scope and source are for the reader, the policy gets neither."""
+    verdict, evidence = judge(summary)
+    return [*(f"{'*' if name in evidence else ' '} {name:<15} {text(entry['value']):<8} "
+              f"{entry['scope']:<8} {entry['place']}"
+              for name, entry in visible_counts(run).items()),
+            f"  Counts alone: {verdict}, because of *"]
 
 
-def report(run):
-    """Write the report of one run as text."""
-    seen = visible_counts(run)
-    verdict, evidence = judge({name: entry["value"] for name, entry in seen.items()})
-    lines = [f"Capture   {run['run_key']}", f"Question  {QUESTION}", f"Verdict   {verdict}", "",
-             fill(explain(run, seen, verdict, evidence), 88)]
-    if verdict == "inconclusive":
-        needed = dict.fromkeys(NEEDED[name] for name in seen if name in evidence)
-        lines += ["", "Still needed", *(f"  - {item}" for item in needed)]
+def rows(query, value):
+    """List evidence as the policy got it."""
+    lines = []
+    for part in value:
+        if query == "sequence":
+            arrivals = span(part["position"], part["position"] + part["last"] - part["first"])
+            numbers = span(part["first"], part["last"])
+            lines.append(f"  arrival {arrivals:<14} number {numbers:<14} boot {part['boot']}")
+        else:
+            lines.append(f"  byte {part['offset']:<11} {amount(part['size'], 'byte')} after "
+                         f"{amount(part['after'], 'frame')}, {part['reason']}: {part['preview']}")
+    return cut(lines, "  ") or ["  nothing"]
 
-    lines += ["", "What the rule saw (* decided the verdict)"]
-    for name, entry in seen.items():
-        mark = "*" if name in evidence else " "
-        lines.append(f"{mark} {name:<14}  {text(entry['value']):<8} {entry['scope']:<8} "
-                     f"{entry['place']}")
 
-    lines += ["", *list_evidence(run)]
+def label(name, sentence):
+    """Write a sentence next to its label, and go on below it if it is long."""
+    return wrap(sentence, 90, initial_indent=f"    {name:<8}", subsequent_indent=" " * 12)
 
-    lines += ["", "Source files in SensorBench (samples/ has a copy of the JSON records)"]
+
+def answer(record, run):
+    """Write out an answer: each finding, where the sources show it, and what it leaves open."""
+    if record["status"] == "failed":
+        return [f"  {record['failure']}: {FAILURES[record['failure']]}", f"  {record['error']}"]
+    if not record["claims"]:
+        unseen = [query for query in QUERIES if query not in record["queries"]]
+        return ["  The evidence is not enough."
+                + f" It never saw: {', '.join(unseen)}." * bool(unseen)]
+    lines = []
+    for finding, places in record["claims"].items():
+        lines += wrap(f"{finding}: {(FINDINGS | CAUSES)[finding]}", 90,
+                      initial_indent="  ", subsequent_indent="    ")
+        shown = [(place, record["evidence"][place]) for place in places]
+        lines += cut([f"    Place   {place}: {'never seen' if seen is None else seen} "
+                      f"({locate(place, run)})" for place, seen in shown], "    ")
+        if finding in FINDINGS:
+            lines += label("Open", LIMITS[finding]) + label("Needed", NEEDED[finding])
+        else:
+            lines += label("Wrong", "This is a cause, and a recording never shows a cause.")
+    return lines
+
+
+def report(run, record, steps):
+    """Write out what a policy got to see, step by step, and what it said at the end."""
+    parts = [("It gets the counts", counts(run, value)) if name == "summary" else
+             (f"It looks up {name}", rows(name, value)) for name, value in steps]
+    ending = "It answers" if record["status"] == "answered" else "It stops without an answer"
+    parts.append((f"{ending} after {duration(record['seconds'])}", answer(record, run)))
+    return [line for number, (title, lines) in enumerate(parts, 1)
+            for line in ("", f"{number}. {title}", *lines)]
+
+
+def sources(run):
+    """List the files behind a record, with the hash that tells which content was read."""
+    if "files" not in run:
+        return []
+    lines = ["", "Sources in SensorBench (samples/ has a copy of the JSON records)"]
     for role in ("summary", "raw"):
         file = run["files"][role]
-        if file["path"] is None:
-            lines.append(f"  {role}: never archived")
-        else:
-            lines += [f"  {role}: {file['path']}", f"    {file['state']}, sha256 {file['sha256']}"]
-    return "\n".join(lines)
+        lines += ([f"  {role}: never archived"] if file["path"] is None else
+                  [f"  {role}: {file['path']}", f"    {file['state']}, sha256 {file['sha256']}"])
+    return lines
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("run_key", help="for example day7/sync-a")
+    cli = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    cli.add_argument("record", help="a case such as D, or a capture such as day7/sync-a-v2")
+    cli.add_argument("--policy", choices=["rules", "manual", *VERSIONS], default="rules",
+                     help="who decides: the rules, you by hand, a model that gets only the "
+                          "summary, or a model that can look things up with its tools")
+    cli.add_argument("--saved", type=Path, default=SAVED, metavar="FILE",
+                     help="the saved run that holds the replies of the model")
     cli.add_argument("--db", type=Path, default=DATABASE, help="database file")
     args = cli.parse_args(argv)
-    db = open_database(args.db)
     try:
-        run = load_run(db, args.run_key)
-    finally:
-        db.close()
-    if run is None:
-        print(f"{args.run_key} is not in the database. "
-              "To fill it, run: python3 -B database.py import")
+        run, row, version = find(args.record, args.db)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        print(f"Nothing was diagnosed: {error}")
         return 1
-    if run["split"] == "held_out":
-        print(f"{args.run_key} is held out until the final evaluation.")
-        return 1
-    print(report(run))
-    return 0
+    if args.policy == "manual":
+        if row is None:
+            cli.error("--policy manual needs a case, because only a case has an answer key")
+        practise(row["case"])
+        return 0
+
+    policy, about, seconds = decide, "rules", None
+    if args.policy != "rules":
+        try:
+            policy, about, seconds = play_back(args.saved, row["case"] if row else args.record,
+                                               args.policy)
+        except (OSError, ValueError) as error:
+            print(f"Not tested: {error}. Only live.py asks a model, and that costs money.")
+            return 1
+
+    case, steps = visible(run), []
+    record = run_case(case, policy, lambda *step: steps.append(step))
+    if seconds is not None:  # The time the model took, not the time to play it back.
+        record["seconds"] = seconds
+    print(*origin(run, row, version), f"Question  {case['question']}", f"Policy    {about}",
+          *report(run, record, steps), *sources(run), sep="\n")
+    return 0 if record["status"] == "answered" else 1
 
 
 if __name__ == "__main__":

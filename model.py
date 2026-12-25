@@ -7,6 +7,7 @@ case to read everything that a model would get.
 import argparse
 import json
 import time
+from pathlib import Path
 
 from agent import Stopped
 from dataset import load_cases
@@ -19,6 +20,7 @@ PRICES = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 MODEL = "claude-opus-5-6"
+VERSIONS = {"summary": False, "tools": True}  # Can this version of the model look things up?
 
 # What the tool version can look up. A query takes no input, so it cannot ask for anything else.
 QUERIES = {name: {"name": name, "description": description, "strict": True, "input_schema": {
@@ -217,6 +219,37 @@ def ask_model(send, budget, can_look_up, model=MODEL):
         return read_reply(reply)
 
     return decide, calls
+
+
+def play_back(path, name, version):
+    """Return a policy that repeats a saved run for free, a line about it, and its seconds.
+
+    The replies come from the file, and the program does everything else again. Raise ValueError
+    if the file holds no run of this case by this version.
+    """
+    file = Path(path)
+    try:
+        head, *runs = map(json.loads, file.read_text(encoding="utf-8").splitlines())
+        saved = {(run["case"], run["version"]): run for run in runs}.get((name, version))
+        calls, seconds = (saved["calls"], saved["seconds"]) if saved else ([], None)
+        about = (f"{head['model']}, {version} version, saved on {head['started'][:10]}, requests: "
+                 f"{len(calls)}, dollars: {sum(call['dollars'] for call in calls):.4f}")
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"{file.name} is not a file that live.py saved") from None
+    if saved is None:
+        raise ValueError(f"{file.name} holds no run of {name} by the {version} version")
+    waiting = iter(calls)
+
+    def send(request):
+        call = next(waiting, None)
+        if call and call["message"] != request["messages"][0]["content"]:
+            raise Stopped("no_reply", f"the reply in {file.name} belongs to other evidence")
+        if not call or call["reply"] is None:  # The run ended here, so it ends here again.
+            raise Stopped(saved["failure"], saved["error"])
+        return call["reply"]
+
+    policy, _ = ask_model(send, Budget(float("inf")), VERSIONS[version])
+    return policy, about, seconds
 
 
 def main(argv=None):

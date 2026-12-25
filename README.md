@@ -111,7 +111,7 @@ python3 -B database.py import
 python3 -B -m unittest -v test_database
 ```
 
-21 项测试覆盖重复导入、冲突、写到一半失败、重建、旧版数据库，以及从改动过的副本导入。
+22 项测试覆盖重复导入、冲突、写到一半失败、重建、旧版或损坏的数据库，以及从改动过的副本导入。
 
 ## 第五课 · 第一份诊断报告
 
@@ -129,15 +129,15 @@ python3 -B -m unittest -v test_database
 python3 -B diagnose.py day7/sync-a
 ```
 
-`sync-a` 的四项检查全是 0，结论却是 `inconclusive`，因为它一个字节都没收到，没有东西可查。换成 `day7/sync-a-v2`，结论是 `anomaly`，因为 39,745 个字节里有 1 个不属于任何有效帧。每个数字后面写着出处，按报告末尾的路径就能在 `samples/` 里找到原始摘要。
+报告里 `Counts alone` 一行是 `judge()` 的结论。`sync-a` 的四项检查全是 0，结论却是 `inconclusive`，因为它一个字节都没收到，没有东西可查。换成 `day7/sync-a-v2`，结论是 `anomaly`，因为 39,745 个字节里有 1 个不属于任何有效帧。每个数字后面写着出处，按报告末尾的路径就能在 `samples/` 里找到原始摘要。报告的其他内容见第十二课。
 
 Day 8 和 Day 10 留到最后评测，程序会拒绝诊断它们。
 
 ```sh
-python3 -B -m unittest -v test_diagnose
+python3 -B -m unittest -v test_diagnose.JudgeTests
 ```
 
-21 项测试覆盖判断的先后顺序、报告的措辞和限制、留出的采集，以及 9 次开发采集的结论。
+8 项测试覆盖判断的先后顺序。
 
 ## 第六课 · 找回具体证据
 
@@ -145,7 +145,7 @@ python3 -B -m unittest -v test_diagnose
 
 `to_segments()` 把连续的序号合成一段，不排序，也不去重。案例 A 的 `42 43 45 45 44 46 47` 变成 5 段，仍能看出 44 是第 5 个才到的。
 
-重新运行第五课的 `python3 -B diagnose.py day7/sync-a-v2`，报告里多了一节证据。828 帧从 941 连续到 1768，第 39,744 字节处剩下 1 个字节 `A5`。它不足一帧，可能只是录制停在了一帧的中间，所以不能证明丢了一帧。
+第五课的 `python3 -B diagnose.py day7/sync-a-v2` 会显示用到的证据：828 帧之后，第 39,744 字节处剩下 1 个字节 `A5`。它不足一帧，可能只是录制停在了一帧的中间，所以不能证明丢了一帧。
 
 手边有完整的 SensorBench 目录时，可以重新解码。结果相同则文件不变，结果不同则报告冲突，不覆盖旧文件。
 
@@ -323,7 +323,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 - `--spend` 是这次最多花多少美元。每次请求前先按最贵的情况算，可能超过就不发。
 - `--save` 要写一个新文件，已有的结果不会被覆盖。
-- 只能发 A、B 两道合成题。真机数据要另外约定才能发。
+- 目前只能发 A、B 两道合成题。其他开发题等到批量评测时再发，要先定好费用上限。真机题已经约定好：只发计数、序号和字节位置，不发原始字节。
 - 最后一行是 `Not tested` 时，说明没有登录、没有网络或账户没有余额。这不算模型答错，也不会保存文件。
 
 ### 第一次实测 · 2026-12-24
@@ -344,7 +344,64 @@ A 和 B 的摘要完全一样，正确答案却不同，所以只看摘要谁也
 python3 -B -m unittest -v test_model test_live
 ```
 
-40 项测试覆盖模型看到的内容、读取回复、费用上限和各种出错的情况。它们用假的回复，不联网。其中一项把这次实测保存的回复重新算一遍，结论必须和当时相同。
+44 项测试覆盖模型看到的内容、读取回复、重放保存的回复、费用上限和各种出错的情况。它们用假的回复，不联网。其中一项把这次实测保存的回复重新算一遍，结论必须和当时相同。
+
+## 第十二课 · 一条命令看完一次诊断
+
+[diagnose.py](diagnose.py) 把一次诊断从头到尾显示出来：看到了什么、查了什么、结论是什么，以及每个证据在原始文件的哪个位置。它不联网，也不花钱。
+
+```sh
+python3 -B diagnose.py D
+```
+
+名字可以是一道题（`A` 到 `P`），也可以是一次采集（`day7/sync-a-v2`）。真机采集要先按第四课建好数据库。留出的题目和采集会被拒绝。
+
+在后面加上 `--policy`，可以选由谁来判断。
+
+| 写法 | 由谁判断 |
+| --- | --- |
+| `--policy rules` | 你写的规则。不写 `--policy` 时就用它 |
+| `--policy manual` | 你自己，和第一课的练习一样 |
+| `--policy summary` | 只看计数的模型 |
+| `--policy tools` | 可以自己查证据的模型 |
+
+模型的回答来自第十一课保存的实测，每次显示的都是同一次回答，不会再花钱。没有实测过的题会显示 `Not tested`。
+
+### 怎样读报告
+
+运行 `python3 -B diagnose.py A`，结论部分的第一条是这样：
+
+```text
+  late: A skipped number arrived after a higher one.
+    Place   arrival 5: number 44 (raw: bytes 192 to 239)
+    Open    The frame did arrive. Nothing here shows what held it up.
+    Needed  The time at which each frame left the board, next to the time at which it
+            arrived.
+```
+
+| 行 | 意思 |
+| --- | --- |
+| `Place` | 证据的位置。冒号后面是在那里看到的内容，括号里是它的出处 |
+| `Open` | 这些证据还说明不了什么 |
+| `Needed` | 要弄清楚剩下的问题，还需要什么 |
+
+每个计数的后面两列是统计范围和出处，只给读报告的人看，规则和模型都看不到。
+
+`offset_of()` 把“第几个到达”换算成原始文件里的字节位置。一帧 48 字节，但帧和帧之间可能夹着多余的字节，不能直接相乘。案例 O 的第 6 帧前面有 20 个噪声字节，所以它从第 260 字节开始，不是 240。
+
+Day 9 到 Day 11 的原始文件里还有别的记录，例如开发板的应答，它们的位置没有记下来。这时报告只写 `or later`，表示这一帧不会早于这个字节。
+
+手边有完整的 SensorBench 目录时，可以自己核对案例 D 剩下的那个字节，应该看到 `a5`。
+
+```sh
+xxd -s 39744 -l 1 path/to/stm32-sensorbench/results/day7/raw.bin
+```
+
+```sh
+python3 -B -m unittest -v test_diagnose test_locate
+```
+
+37 项测试覆盖报告的每一步、16 道开发题的全部证据位置、留出的采集、保存过和没有保存过的模型回答，以及损坏或被改动的数据库。
 
 ## 检查调查循环
 

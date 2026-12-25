@@ -117,8 +117,8 @@ def investigate(case, decide=choose, max_decisions=3, report=show, seconds=None)
     raise Stopped("no_answer", f"it used all {max_decisions} decisions")
 
 
-if __name__ == "__main__":
-    case_id = sys.argv[1].upper() if len(sys.argv) > 1 else "A"
+def practise(case_id):
+    """Let a person investigate one case by hand, and show the answer key at the end."""
     case = get_case(case_id)
     print(f"\nBench Agent  /  手动练习 {case_id}\n{case['question']}")
     try:
@@ -126,3 +126,7 @@ if __name__ == "__main__":
         review(case_id, answer, trace)
     except (EOFError, KeyboardInterrupt):
         print("\n已退出练习。")
+
+
+if __name__ == "__main__":
+    practise(sys.argv[1].upper() if len(sys.argv) > 1 else "A")

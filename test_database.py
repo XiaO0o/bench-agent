@@ -1,11 +1,13 @@
 """Checks for the database. They run in memory or in a temporary folder."""
 
+import gc
 import hashlib
 import io
 import shutil
 import sqlite3
 import tempfile
 import unittest
+import warnings
 from contextlib import redirect_stdout
 from copy import deepcopy
 from pathlib import Path
@@ -247,6 +249,17 @@ class VersionTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Delete it and import again"):
                 open_database(path)
             self.assertEqual(path.read_bytes(), before)
+
+    def test_a_file_that_cannot_be_used_is_closed_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "broken.db"
+            path.write_text("This is no database. " * 99, encoding="utf-8")
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                with self.assertRaisesRegex(sqlite3.DatabaseError, "not a database"):
+                    open_database(path)
+                gc.collect()  # Python warns about a file that nobody closed.
+        self.assertEqual([str(warning.message) for warning in caught], [])
 
     def test_a_database_can_be_opened_again(self):
         with tempfile.TemporaryDirectory() as folder:

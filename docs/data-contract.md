@@ -1,12 +1,12 @@
 # Data contract
 
-Draft, December 22, 2026. It covers runs, counts, files, evidence, diagnosis cases and what
-a model is sent.
+Draft, December 24, 2026. It covers runs, counts, files, evidence, diagnosis cases, what a
+model is sent and how a report leads back to its sources.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
 both against the source records, and [database.py](../database.py) keeps the result in
-SQLite. [diagnose.py](../diagnose.py) shows the counts of one run to
-[rules.py](../rules.py) and prints the verdict with its evidence.
+SQLite. [diagnose.py](../diagnose.py) lets the rules or a saved model run diagnose one record
+and prints every step.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -325,8 +325,9 @@ A saved file always holds all cases and is never overwritten.
 
 ## A run that costs money
 
-Only `live.py` uses a network. It accepts the cases A and B, which are made up. Recorded data
-needs a new agreement before it is sent.
+Only `live.py` uses a network. It accepts the cases A and B, which are made up. The other
+development cases wait until a spending limit for them is agreed. Of the recorded ones, only
+counts, sequence numbers and byte positions may be sent.
 
 - Each request is sent once and given up after 50 seconds, before the loop gives up.
 - Before each request, the most it can cost is added to the money spent so far. If the sum is
@@ -349,6 +350,40 @@ line is the record of one case, with `version` and `calls` added.
 | `seconds` | Time taken, in seconds |
 
 The text of a service error can name the account, so it is shown on the screen but not saved.
+
+## Report of a diagnosis
+
+`python3 -B diagnose.py D` diagnoses one record and prints each step: the counts, every query and
+the answer. A record is a development case, or a development capture in the database.
+
+| `--policy` | Who decides |
+|---|---|
+| `rules` | The rules. This is the default. |
+| `manual` | A person at the practice screen |
+| `summary`, `tools` | One of the two versions of the model |
+
+No report uses a network. The replies of a model come from a file that `live.py` saved, and the
+program works out everything else again. A saved reply is only used for the evidence it was given
+for. Without a saved run, the model counts as not tested.
+
+The scope and the source next to each count are for the reader. The policy gets neither.
+
+[locate.py](../locate.py) leads each place of an answer back to its source.
+
+| Place | What the report adds |
+|---|---|
+| `count frames` | The file and the field that hold it |
+| `arrival 5` | The bytes of this frame in the raw file |
+| `number 44` | The arrival that skipped it, and the byte where that frame starts |
+| `byte 480` | The whole range of leftover bytes |
+
+A segment only stores where its first frame starts. Every later frame starts 48 bytes after the
+one before it, plus the leftover bytes between them. The raw files of Days 9 to 11 also hold
+replies, reports and frames from outside the measurement window. The evidence does not say where
+they lie, so the report then gives the first byte at which the frame can start and adds `or later`.
+
+Below its places, each finding says what it leaves open and what would settle that. A cause is
+marked as wrong.
 
 ## Verdict
 

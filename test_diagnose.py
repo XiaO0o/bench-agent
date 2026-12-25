@@ -1,21 +1,57 @@
-"""Checks for the first rule and the report. Diagnoses development captures only."""
+"""Checks for the first rule and for the diagnosis command. Uses development data only."""
 
 import io
+import json
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
-from copy import deepcopy
+from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import database
-from diagnose import main, report
+from answers import load_answers
+from dataset import load_frozen
+from diagnose import SAVED, duration, main, rows
 from importer import import_all
 from rules import CHECKS, judge
+from simulator import replay
 
-RUNS = {result["run_key"]: result["record"] for result in import_all()
-        if result["record"]["split"] == "development"}
 CLEAN = {"raw_bytes": 480, "frames": 10} | dict.fromkeys(CHECKS, 0)
+CASE_A = """\
+Record    case A of dataset version 1, made up in cases.py: skip-and-repeat
+Question  Did the data arrive complete and in order?
+Policy    rules
+
+1. It gets the counts
+  raw_bytes       336      capture  raw: decoded.raw_bytes
+  frames          7        capture  raw: decoded.frames
+* missing_seq     1        capture  raw: decoded.missing_seq
+* excluded        4        capture  raw: decoded.excluded
+  bad_crc         0        capture  raw: decoded.bad_crc
+  unparsed_bytes  0        capture  raw: decoded.unparsed_bytes
+  Counts alone: anomaly, because of *
+
+2. It looks up sequence
+  arrival 1 to 2         number 42 to 43       boot 1
+  arrival 3              number 45             boot 1
+  arrival 4              number 45             boot 1
+  arrival 5              number 44             boot 1
+  arrival 6 to 7         number 46 to 47       boot 1
+
+3. It answers after TIME
+  late: A skipped number arrived after a higher one.
+    Place   arrival 5: number 44 (raw: bytes 192 to 239)
+    Open    The frame did arrive. Nothing here shows what held it up.
+    Needed  The time at which each frame left the board, next to the time at which it
+            arrived.
+  repeated: The same frame arrived again.
+    Place   arrival 4: number 45 (raw: bytes 144 to 191)
+    Open    Nothing here shows whether the board sent it twice.
+    Needed  The board's own count of the frames it sent.
+"""
 
 
 class JudgeTests(unittest.TestCase):
@@ -55,139 +91,216 @@ class JudgeTests(unittest.TestCase):
         self.check({"raw_bytes": None, "frames": None}, "inconclusive", ["raw_bytes", "frames"])
 
 
-class ReportTests(unittest.TestCase):
-    def test_development_captures(self):
-        verdicts = {key: report(run).splitlines()[2].split()[-1] for key, run in RUNS.items()}
-        self.assertEqual(verdicts, {
-            "day7/sync-a": "inconclusive", "day7/sync-a-v2": "anomaly",
-            "day9/a-first": "no_anomaly", "day9/a-reopen": "anomaly",
-            "day9/b-first": "no_anomaly", "day9/b-reopen": "anomaly",
-            "day11/01-b-26hz": "no_anomaly", "day11/02-b-104hz": "no_anomaly",
-            "day11/03-b-52hz": "no_anomaly"})
+class DiagnoseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = Path(folder.name)
+        cls.fill(cls.folder / "full.db")
 
-    def test_the_empty_capture_leads_back_to_its_summary(self):
-        text = " ".join(report(RUNS["day7/sync-a"]).split())
-        for part in ["The recorder finished normally, but 0 bytes and 0 valid frames arrived.",
-                     "That is not enough to show that the link works.",
-                     "proof that the board was sending",
-                     "* raw_bytes 0 capture summary: counts.raw_bytes",
-                     "Evidence none, because no bytes arrived",
-                     "raw: never archived",
-                     "summary: results/day7/first-attempt.json",
-                     RUNS["day7/sync-a"]["files"]["summary"]["sha256"]]:
+    @staticmethod
+    def fill(path):
+        with closing(database.open_database(path)) as db:
+            database.import_into(db, import_all())
+
+    def run_main(self, *argv, db="full.db"):
+        """Return the exit code and the screen. The time a run took differs each time."""
+        with redirect_stdout(io.StringIO()) as screen, redirect_stderr(screen):
+            try:
+                code = main([*argv, "--db", str(self.folder / db)])
+            except SystemExit as stop:
+                code = stop.code
+        return code, re.sub(r"after [\d.]+ m?s\n", "after TIME\n", screen.getvalue())
+
+    def test_every_step_of_a_made_up_case(self):
+        self.assertEqual(self.run_main("a"), (0, CASE_A))
+
+    def test_every_query_is_a_step_of_its_own(self):
+        _, text = self.run_main("M")
+        self.assertEqual(re.findall(r"^\d\. .+", text, re.MULTILINE), [
+            "1. It gets the counts", "2. It looks up sequence", "3. It looks up errors",
+            "4. It answers after TIME"])
+
+    def test_every_development_case_is_answered_with_all_its_places(self):
+        for name, key in load_answers().items():
+            code, text = self.run_main(name)
+            ending = text.split("It answers")[1].split("Sources")[0]
+            with self.subTest(case=name):
+                self.assertEqual(code, 0)
+                found = re.findall(r"^  (\w+): |^    Place   ([\w ]+): ", ending, re.MULTILINE)
+                self.assertEqual({finding or place for finding, place in found},
+                                 {word for finding, places in key["claims"].items()
+                                  for word in (finding, *places)})
+                self.assertNotIn("never seen", text)
+
+    def test_a_recorded_case_leads_back_to_its_files(self):
+        code, text = self.run_main("D")
+        self.assertEqual(code, 0)
+        run = next(result["record"] for result in import_all()
+                   if result["run_key"] == "day7/sync-a-v2")
+        for part in (
+                "Record    case D of dataset version 1, recorded from the board: day7/sync-a-v2\n",
+                "Recorder  finished normally\n",
+                "  raw_bytes       39745    capture  summary: counts.raw_bytes\n",
+                "* unparsed_bytes  1        capture  raw_bytes - 48 * frames\n",
+                "2. It looks up errors\n"
+                "  byte 39744       1 byte after 828 frames, incomplete: A5\n",
+                "    Place   byte 39744: 1 byte, incomplete (raw: byte 39744)\n",
+                "does not prove that one was lost",
+                f"  summary: results/day7/summary.json\n    present, sha256 "
+                f"{run['files']['summary']['sha256']}\n",
+                f"  raw: results/day7/raw.bin\n    verified, sha256 "
+                f"{run['files']['raw']['sha256']}\n"):
             with self.subTest(part=part):
                 self.assertIn(part, text)
+        self.assertEqual(self.run_main("day7/sync-a-v2"), (0, text))
 
-    def test_the_second_capture_is_not_mixed_up_with_the_empty_one(self):
-        text = " ".join(report(RUNS["day7/sync-a-v2"]).split())
-        self.assertIn("828 valid frames arrived. Not every check is 0: "
-                      "unparsed_bytes = 1 (bytes outside any valid frame).", text)
-        self.assertIn("sequence arrival 1 number 941 to 1768, 828 frames, from byte 0 ", text)
-        self.assertIn("errors byte 39744 1 byte at the end, incomplete: A5 ", text)
-        self.assertIn("do not prove that one was lost", text)
-        self.assertNotIn("Still needed", text)
-        self.assertIn("* unparsed_bytes 1 capture raw_bytes - 48 * frames", text)
-        self.assertEqual(text.count("*"), 3)  # One mark, the legend and the formula.
-        self.assertIn("results/day7/summary.json", text)
-        self.assertIn("results/day7/raw.bin", text)
-        self.assertNotIn("not enough to show that the link works", text)
+    def test_an_empty_capture_is_no_proof_that_the_link_works(self):
+        code, text = self.run_main("C")
+        self.assertEqual(code, 0)
+        for part in ("* raw_bytes       0        capture  summary: counts.raw_bytes\n",
+                     "  Counts alone: inconclusive, because of *\n",
+                     "  no_bytes: Nothing was received.\n",
+                     "    Needed  Proof that the board was sending, such as its own counters.\n",
+                     "  summary: results/day7/first-attempt.json\n", "  raw: never archived\n"):
+            with self.subTest(part=part):
+                self.assertIn(part, text)
+        self.assertNotIn("It looks up", text)
 
-    def test_only_a_cut_off_frame_is_excused(self):
-        for change, excused in [
-            ({"offset": 0, "size": 47}, True),
-            ({"offset": 0, "size": 48}, False),  # A whole frame fits in here.
-            ({"offset": 39745 - 47, "size": 47}, True),
-            ({"offset": 39745 - 48, "size": 48}, False),
-            ({"offset": 4800, "size": 1}, False),  # Between two frames.
-        ]:
-            with self.subTest(change):
-                run = deepcopy(RUNS["day7/sync-a-v2"])
-                run["errors"][0].update(change)
-                self.assertEqual("do not prove that one was lost" in " ".join(report(run).split()),
-                                 excused)
+    def test_a_capture_does_not_have_to_be_a_case(self):
+        code, text = self.run_main("day9/a-reopen")
+        self.assertEqual(code, 0)
+        self.assertTrue(text.startswith("Record    recorded from the board: day9/a-reopen\n"))
+        self.assertIn("\n  byte 0           35 bytes after 0 frames, no_header: ", text)
+        self.assertIn("\n  cut_off: ", text)
 
-    def test_a_gap_or_damage_elsewhere_is_never_excused(self):
-        gap, noise = deepcopy(RUNS["day7/sync-a-v2"]), deepcopy(RUNS["day7/sync-a-v2"])
-        gap["counts"]["capture", "missing_seq"]["value"] = 1
-        noise["errors"].insert(0, noise["errors"][0] | {"offset": 4800, "after": 100})
-        for name, run in (("gap", gap), ("noise", noise)):
-            with self.subTest(name):
-                self.assertNotIn("do not prove", " ".join(report(run).split()))
-        self.assertIn("byte 4800 1 byte after arrival 100, ", " ".join(report(noise).split()))
+    def test_no_line_is_too_long_to_read(self):
+        for name in load_answers():
+            _, text = self.run_main(name)
+            self.assertLessEqual(max(map(len, text.splitlines())), 100, name)
 
-    def test_leftover_bytes_are_located_without_a_byte_count(self):
-        run = deepcopy(RUNS["day7/sync-a-v2"])
-        run["counts"]["capture", "raw_bytes"]["value"] = None
-        run["counts"]["capture", "unparsed_bytes"] = {"value": 1, "role": "raw",
-                                                      "pointer": "decoded.unparsed_bytes"}
-        text = " ".join(report(run).split())
-        self.assertIn("byte 39744 1 byte at the end, incomplete: A5 ", text)
-        self.assertIn("do not prove that one was lost", text)
+    def test_what_is_held_out_is_never_diagnosed(self):
+        names = [row["case"] for row in load_frozen()["cases"] if row["split"] == "held_out"]
+        runs = [result["run_key"] for result in import_all()
+                if result["record"]["split"] == "held_out"]
+        self.assertTrue(names and runs)
+        with patch("diagnose.run_case") as run_case, patch("diagnose.practise") as practise:
+            for name in (*names, names[0].lower(), *runs):
+                for policy in ("rules", "manual", "tools"):
+                    code, text = self.run_main(name, "--policy", policy)
+                    self.assertEqual((code, text), (1, f"Nothing was diagnosed: {name} is held "
+                                                       "out until the final evaluation\n"))
+        run_case.assert_not_called()
+        practise.assert_not_called()
+
+    def test_only_recorded_data_needs_the_database(self):
+        self.assertEqual(self.run_main("A", db="none.db")[0], 0)
+        self.assertFalse((self.folder / "none.db").exists())
+        for name, wanted in (("D", "day7/sync-a-v2"), ("day9/a-reopen", "day9/a-reopen"),
+                             ("sync", "sync")):
+            code, text = self.run_main(name, db="empty.db")
+            self.assertEqual(code, 1)
+            self.assertIn(f"Nothing was diagnosed: the database has no capture {wanted}. ", text)
+            self.assertIn("python3 -B database.py import", text)
+
+    def test_a_database_that_cannot_be_trusted_is_refused(self):
+        self.fill(self.folder / "changed.db")
+        with closing(database.open_database(self.folder / "changed.db")) as db, db:
+            db.execute("UPDATE counts SET value = 829 WHERE run_key = 'day7/sync-a-v2'"
+                       " AND name = 'frames'")
+        (self.folder / "broken.db").write_text("This is no database. " * 99, encoding="utf-8")
+        for db, reason in (("changed.db", "the source of case D differs from dataset version 1"),
+                           ("broken.db", "file is not a database"),
+                           ("no/such/folder.db", "unable to open database file")):
+            with self.subTest(db=db):
+                self.assertEqual(self.run_main("D", db=db),
+                                 (1, f"Nothing was diagnosed: {reason}\n"))
+
+    def test_a_model_that_only_gets_the_summary_says_what_it_never_saw(self):
+        code, text = self.run_main("B", "--policy", "summary")
+        self.assertEqual(code, 0)
+        self.assertIn("Policy    claude-opus-5-6, summary version, saved on 2026-12-24, "
+                      "requests: 1, dollars: 0.0111\n", text)
+        self.assertTrue(text.endswith("\n\n2. It answers after TIME\n  The evidence is not enough."
+                                      " It never saw: sequence, errors.\n"))
+
+    def test_a_model_with_tools_goes_through_the_same_steps_as_the_rules(self):
+        for name in ("A", "B"):
+            _, rules = self.run_main(name)
+            code, model = self.run_main(name, "--policy", "tools")
+            with self.subTest(case=name):
+                self.assertEqual(code, 0)
+                self.assertIn("tools version, saved on 2026-12-24, requests: 2, ", model)
+                self.assertEqual(re.sub("Policy .*", "", model), re.sub("Policy .*", "", rules))
+
+    def test_a_saved_run_keeps_the_time_it_took(self):
+        with redirect_stdout(io.StringIO()) as screen:
+            main(["A", "--policy", "tools"])
+        self.assertIn("3. It answers after 3.7 s\n", screen.getvalue())
+        self.assertEqual([duration(seconds) for seconds in (0.000071, 0.987, 1, 12.34)],
+                         ["0.07 ms", "987.00 ms", "1.0 s", "12.3 s"])
+
+    def test_a_run_that_failed_is_shown_as_failed(self):
+        head, *runs = map(json.loads, SAVED.read_text(encoding="utf-8").splitlines())
+        run = next(run for run in runs if (run["case"], run["version"]) == ("A", "tools"))
+        run |= {"status": "failed", "failure": "timeout", "error": "no reply within 50 seconds"}
+        run["calls"][1] |= {"reply": None, "seconds": None}
+        file = self.folder / "failed.jsonl"
+        file.write_text(f"{json.dumps(head)}\n{json.dumps(run)}\n", encoding="utf-8")
+        code, text = self.run_main("A", "--policy", "tools", "--saved", str(file))
+        self.assertEqual(code, 1)
+        self.assertIn("2. It looks up sequence\n  arrival 1 to 2 ", text)
+        self.assertTrue(text.endswith("\n\n3. It stops without an answer after TIME\n  timeout: It "
+                                      "took too long to decide.\n  no reply within 50 seconds\n"))
+
+    def test_without_a_saved_run_the_model_counts_as_not_tested(self):
+        for name, file, reason in (
+                ("D", SAVED, "d11-opus-ab.jsonl holds no run of D by the tools version. "),
+                ("day9/a-reopen", SAVED, "holds no run of day9/a-reopen by the tools version. "),
+                ("A", self.folder / "none.jsonl", "No such file or directory"),
+                ("A", self.folder / "full.db", "full.db is not a file that live.py saved. ")):
+            code, text = self.run_main(name, "--policy", "tools", "--saved", str(file))
+            with self.subTest(name=name, file=file.name):
+                self.assertEqual((code, text.count("\n")), (1, 1))
+                self.assertTrue(text.startswith("Not tested: "))
+                self.assertIn(reason, text)
+                self.assertIn("Only live.py asks a model, and that costs money.", text)
+
+    def test_a_person_can_decide_by_hand(self):
+        with patch("builtins.input", side_effect=["errors", "finish", "44 is late"]):
+            code, text = self.run_main("a", "--policy", "manual")
+        self.assertEqual(code, 0)
+        for part in ("手动练习 A", "[errors]\n  没有记录", "你的判断  44 is late",
+                     "标准答案  late: arrival 5"):
+            self.assertIn(part, text)
+        code, text = self.run_main("day9/a-reopen", "--policy", "manual")
+        self.assertEqual(code, 2)
+        self.assertIn("--policy manual needs a case", text)
+
+    def test_a_claim_without_support_does_not_look_supported(self):
+        with patch("diagnose.decide", replay({"answer": {
+                "hardware_fault": ["count bad_crc"], "late": ["arrival 5", "arrival 9"]}})):
+            code, text = self.run_main("A")
+        self.assertEqual(code, 0)
+        for part in ("    Place   count bad_crc: 0 (raw: decoded.bad_crc)\n"
+                     "    Wrong   This is a cause, and a recording never shows a cause.\n",
+                     "    Place   arrival 5: never seen (raw: bytes 192 to 239)\n"
+                     "    Place   arrival 9: never seen (that many frames never arrived)\n"):
+            self.assertIn(part, text)
 
     def test_a_long_list_is_cut_and_says_so(self):
-        run = deepcopy(RUNS["day7/sync-a-v2"])
-        run["sequence"] = [run["sequence"][0] | {"position": number} for number in range(1, 15)]
-        lines = report(run).splitlines()
-        self.assertEqual(sum(line.startswith("    arrival") for line in lines), 10)
-        self.assertIn("    ... and 4 more", lines)
+        part = {"boot": 1, "position": 1, "first": 5, "last": 5}
+        lines = rows("sequence", [part] * 14)
+        self.assertEqual((len(lines), lines[-1]), (11, "  ... and 4 more"))
+        self.assertEqual(rows("sequence", [part] * 10), [lines[0]] * 10)
+        self.assertEqual(rows("errors", []), ["  nothing"])
 
-    def test_unknown_checks_are_named(self):
-        run = deepcopy(RUNS["day9/a-first"])
-        for name in ("missing_seq", "bad_crc"):
-            del run["counts"]["capture", name]
-        text = " ".join(report(run).split())
-        self.assertIn("nobody counted missing_seq, bad_crc.", text)
-        self.assertIn("* missing_seq unknown not stated by the source", text)
-        self.assertIn("- the position and content of the bytes that could not be read", text)
-
-    def test_a_clean_window_keeps_its_limits(self):
-        text = " ".join(report(RUNS["day11/03-b-52hz"]).split())
-        self.assertIn("99,465 valid frames of the measurement window arrived", text)
-        self.assertIn("A frame lost before the first or after the last one would not show", text)
-        self.assertNotIn("Still needed", text)
-
-    def test_the_rule_sees_counts_and_nothing_else(self):
-        with patch("diagnose.judge", return_value=("inconclusive", ["frames"])) as rule:
-            report(RUNS["day7/sync-a"])
-        rule.assert_called_once_with({"raw_bytes": 0, "frames": 0} | dict.fromkeys(CHECKS, 0))
-
-
-class CommandTests(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "test.db"
-
-    def call(self, run_key):
-        with redirect_stdout(io.StringIO()) as output:
-            code = main([run_key, "--db", str(self.path)])
-        return code, output.getvalue()
-
-    def fill(self):
-        db = database.open_database(self.path)
-        database.import_into(db, import_all())
-        db.close()
-
-    def test_an_empty_database_says_what_to_do(self):
-        code, output = self.call("day7/sync-a")
-        self.assertEqual(code, 1)
-        self.assertIn("database.py import", output)
-
-    def test_held_out_captures_are_refused(self):
-        self.fill()
-        with patch("diagnose.judge") as rule:
-            for run_key in ("day8/stress-b", "day10/01-a-normal"):
-                with self.subTest(run=run_key):
-                    code, output = self.call(run_key)
-                    self.assertEqual(code, 1)
-                    self.assertIn("held out", output)
-        rule.assert_not_called()
-
-    def test_the_stored_run_gives_the_same_report(self):
-        self.fill()
-        for run_key in ("day7/sync-a", "day9/b-reopen", "day11/03-b-52hz"):
-            with self.subTest(run=run_key):
-                self.assertEqual(self.call(run_key), (0, report(RUNS[run_key]) + "\n"))
+    def test_nothing_that_could_use_a_network_is_loaded(self):
+        code = "import sys, diagnose; print({'live', 'anthropic'} & set(sys.modules))"
+        done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True,
+                              cwd=Path(__file__).parent)
+        self.assertEqual(done.stdout, "set()\n", done.stderr)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,10 @@
 import io
 import json
 import re
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 import rules
@@ -15,7 +17,7 @@ from cases import CASES
 from findings import CAUSES, FINDINGS, check_form
 from importer import read_object
 from model import (ANSWER, INSTRUCTIONS, PRICES, SETTINGS, SHOWN_BY, Budget, ask_model,
-                   build_request, cost, main, model_view, most, read_reply)
+                   build_request, cost, main, model_view, most, play_back, read_reply)
 
 SEEN = read_object(CASES)
 COUNTS = {"frames": 19, "missing_seq": 1}
@@ -264,6 +266,70 @@ class PolicyTests(unittest.TestCase):
     def test_nothing_is_sent_without_enough_money(self):
         record, calls, spent = self.run_model(limit=0.01)  # No reply is waiting for a request.
         self.assertEqual((record["failure"], calls, spent), ("over_budget", [], 0))
+
+
+class PlayBackTests(unittest.TestCase):
+    """A saved run ends the way it ended then. Nothing is sent, so it costs nothing."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "run.jsonl"
+
+    def save(self, *replies, **ending):
+        """Write a run of case A that got these replies, in the form that live.py uses."""
+        case, evidence, calls = SEEN["A"], {"summary": SEEN["A"]["summary"]}, []
+        for reply in replies:
+            request = build_request(case["question"], evidence, True)
+            calls.append({"message": request["messages"][0]["content"], "reply": reply,
+                          "dollars": 0.5})
+            evidence["sequence"] = case["sequence"]
+        head = {"model": "claude-haiku-5-5", "started": "2027-01-02T03:04:05+00:00"}
+        run = {"case": "A", "version": "tools", "seconds": 7.5, "calls": calls} | ending
+        self.file.write_text(f"{json.dumps(head)}\n{json.dumps(run)}\n", encoding="utf-8")
+
+    def play(self, case="A"):
+        policy, about, seconds = play_back(self.file, "A", "tools")
+        self.assertRegex(about, r"^claude-haiku-5-5, tools version, saved on 2027-01-02, "
+                                r"requests: (1, dollars: 0\.5|2, dollars: 1\.0)000$")
+        self.assertEqual(seconds, 7.5)
+        return run_case(SEEN[case], policy)
+
+    def test_the_same_replies_lead_to_the_same_answer(self):
+        self.save(looks_up("sequence"), answers(("late", ["arrival 5"])))
+        record = self.play()
+        self.assertEqual((record["status"], record["queries"], record["claims"]),
+                         ("answered", ["sequence"], {"late": ["arrival 5"]}))
+
+    def test_a_run_that_failed_fails_again_at_the_same_step(self):
+        for replies, queries, kind, error in (
+                ([looks_up("sequence"), None], ["sequence"], "timeout", "no reply in time"),
+                ([looks_up("sequence")], ["sequence"], "over_budget", "no money is left"),
+                ([says("refusal")], [], "no_reply", "the reply ended with refusal")):
+            with self.subTest(kind=kind):
+                self.save(*replies, failure=kind, error=error)
+                record = self.play()
+                self.assertEqual((record["queries"], record["failure"]), (queries, kind))
+                self.assertTrue(record["error"].startswith(error))
+
+    def test_a_reply_is_only_used_for_the_evidence_it_belongs_to(self):
+        self.save(answers(("late", ["arrival 5"])))
+        record = self.play("M")
+        self.assertEqual((record["failure"], record["claims"]), ("no_reply", None))
+        self.assertIn("the reply in run.jsonl belongs to other evidence", record["error"])
+
+    def test_only_a_run_that_was_saved_can_be_repeated(self):
+        self.save(answers())
+        for case, version in (("B", "tools"), ("A", "summary")):
+            with self.assertRaisesRegex(ValueError, f"no run of {case} by the {version} version"):
+                play_back(self.file, case, version)
+        head = '{"model": "any", "started": "2027-01-02"}\n'
+        for text in ("", "no JSON", "5", "[]\n{}", head + "[5]", head + "{}",
+                     head + '{"case": "A", "version": "tools"}',
+                     '{\n"policy": "rules",\n"cases": []\n}\n'):
+            self.file.write_text(text, encoding="utf-8")
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "is not a file that"):
+                play_back(self.file, "A", "tools")
 
 
 class PrintTests(unittest.TestCase):
