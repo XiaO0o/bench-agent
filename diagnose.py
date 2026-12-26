@@ -18,7 +18,7 @@ from evidence import visible_counts
 from findings import CAUSES, FINDINGS, LIMITS, NEEDED
 from lab import span
 from locate import locate
-from model import QUERIES, RESULTS, VERSIONS, find_saved, play_back
+from model import QUERIES, RESULTS, VERSIONS, find_saved, play_back, words
 from rules import decide, judge
 
 SHOWN = 10  # Lines printed from a long list. The rest is only counted.
@@ -124,12 +124,17 @@ def answer(record, run):
     return lines
 
 
-def report(run, record, steps):
-    """Write out what a policy got to see, step by step, and what it said at the end."""
+def report(run, record, steps, said):
+    """Write out what a policy got to see, step by step, and what it said at the end.
+
+    said holds what a model wrote before each step after the first one, if that is to be shown.
+    """
     parts = [("It gets the counts", counts(run, value)) if name == "summary" else
              (f"It looks up {name}", rows(name, value)) for name, value in steps]
     ending = "It answers" if record["status"] == "answered" else "It stops without an answer"
     parts.append((f"{ending} after {duration(record['seconds'])}", answer(record, run)))
+    for (_, lines), text in zip(parts[1:], said):
+        lines[:0] = label("Thinks", text or "(nothing was written)")
     return [line for number, (title, lines) in enumerate(parts, 1)
             for line in ("", f"{number}. {title}", *lines)]
 
@@ -151,12 +156,17 @@ def main(argv=None):
     cli.add_argument("record", help="a case such as D, or a capture such as day7/sync-a-v2")
     cli.add_argument("--policy", choices=["rules", "manual", *VERSIONS], default="rules",
                      help="who decides: the rules, you by hand, a model that gets only the "
-                          "summary, or a model that can look things up with its tools")
+                          "summary, a model that can look things up with its tools, or the same "
+                          "model with these tools described in other words")
+    cli.add_argument("--words", action="store_true",
+                     help="also show what the model wrote before each step")
     cli.add_argument("--saved", type=Path, metavar="FILE",
                      help="a saved run with the replies of the model. The default is to look for "
                           "it in results")
     cli.add_argument("--db", type=Path, default=DATABASE, help="database file")
     args = cli.parse_args(argv)
+    if args.words and args.policy not in VERSIONS:
+        cli.error("--words needs a model, such as --policy tools")
     try:
         run, row, version = find(args.record, args.db)
     except (OSError, ValueError, sqlite3.Error) as error:
@@ -168,12 +178,12 @@ def main(argv=None):
         practise(row["case"])
         return 0
 
-    policy, about, seconds = decide, "rules", None
+    policy, about, seconds, calls = decide, "rules", None, []
     if args.policy != "rules":
         name = row["case"] if row else args.record
         try:
             saved = args.saved or find_saved(RESULTS, name, args.policy)
-            policy, about, seconds = play_back(saved, name, args.policy)
+            policy, about, seconds, calls = play_back(saved, name, args.policy)
         except (OSError, ValueError) as error:
             print(f"Not tested: {error}. Only live.py asks a model, and that costs money.")
             return 1
@@ -182,8 +192,9 @@ def main(argv=None):
     record = run_case(case, policy, lambda *step: steps.append(step))
     if seconds is not None:  # The time the model took, not the time to play it back.
         record["seconds"] = seconds
+    said = [words(call["reply"]) for call in calls if call["reply"]] if args.words else []
     print(*origin(run, row, version), f"Question  {case['question']}", f"Policy    {about}",
-          *report(run, record, steps), *sources(run), sep="\n")
+          *report(run, record, steps, said), *sources(run), sep="\n")
     return 0 if record["status"] == "answered" else 1
 
 

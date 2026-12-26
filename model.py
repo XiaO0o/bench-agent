@@ -1,4 +1,4 @@
-"""Let a model answer a case. One version gets only the summary, the other can look things up.
+"""Let a model answer a case. One version gets only the summary, the others can look things up.
 
 Nothing in this file connects to a network, live.py does that. Run this file with the name of a
 case to read everything that a model would get.
@@ -21,13 +21,36 @@ PRICES = {
 }
 MODEL = "claude-opus-5-6"
 RESULTS = Path(__file__).with_name("results")  # Every run that live.py has saved.
-VERSIONS = {"summary": False, "tools": True}  # Can this version of the model look things up?
 
-# What the tool version can look up. A query takes no input, so it cannot ask for anything else.
-QUERIES = {name: {"name": name, "description": description, "strict": True, "input_schema": {
-    "type": "object", "properties": {}, "additionalProperties": False}} for name, description in (
-        ("sequence", "Look up the order in which the frames arrived."),
-        ("errors", "Look up the bytes that belong to no valid record."))}
+
+def offer(**descriptions):
+    """Return queries, each with what a model is told about it.
+
+    A query takes no input, so a model cannot ask for anything else.
+    """
+    return {name: {"name": name, "description": description, "strict": True, "input_schema": {
+        "type": "object", "properties": {}, "additionalProperties": False}}
+        for name, description in descriptions.items()}
+
+
+QUERIES = offer(sequence="Look up the order in which the frames arrived.",
+                errors="Look up the bytes that belong to no valid record.")
+
+# The same queries. The model is also told when each one is worth making. Nothing else differs, so
+# a comparison shows what these words change.
+REWORDED = offer(sequence="Look up the order in which the frames arrived. "
+                          "Use this query if frames > 0 and "
+                          "(missing_seq > 0 or excluded > 0). Otherwise, skip this query.",
+                 errors="Look up the bytes that belong to no valid record. "
+                        "Use this query if frames > 0 and "
+                        "(bad_crc > 0 or unparsed_bytes > 0). Otherwise, skip this query.")
+
+# What the author of these words expects on the 16 development cases, written down before the model
+# is asked: how many queries are not needed (4 with the first words), how many cases get worse.
+EXPECTED = {"not needed": 0, "worse": 0}
+
+# What each version of the model can look up.
+VERSIONS = {"summary": {}, "tools": QUERIES, "reworded": REWORDED}
 
 # The places that show each finding, as in docs/data-contract.md.
 SHOWN_BY = {
@@ -98,7 +121,7 @@ ANSWER = {
     "additionalProperties": False,
 }
 
-# Part of every request, the same for both versions. Defaults differ between models, so all of
+# Part of every request, the same for all versions. Defaults differ between models, so all of
 # it is written out.
 SETTINGS = {
     "max_tokens": 8000,  # The longest reply, including the thinking before it.
@@ -128,17 +151,17 @@ def model_view(observations, can_look_up):
     return evidence, queries
 
 
-def build_request(question, observations, can_look_up, model=MODEL):
-    """Return everything that is sent for one decision.
+def build_request(question, observations, queries, model=MODEL):
+    """Return everything that is sent for one decision. queries is what this version can look up.
 
     Each decision is a new request with all the evidence so far, so a request shows exactly what
-    the decision was based on. The two versions differ in nothing but the queries.
+    the decision was based on. The versions differ in nothing but the queries.
     """
-    evidence, queries = model_view(observations, can_look_up)
+    evidence, left = model_view(observations, bool(queries))
     message = json.dumps({"question": question} | evidence)
     request = {"model": model} | SETTINGS | {"messages": [{"role": "user", "content": message}]}
-    if queries:
-        request["tools"] = [QUERIES[name] for name in queries]
+    if left:
+        request["tools"] = [queries[name] for name in left]
         # The loop carries out one action at a time.
         request["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
     return request
@@ -160,6 +183,22 @@ def read_reply(reply):
     except (AttributeError, KeyError, TypeError, ValueError):
         return {"answer": text}  # The loop refuses it as a bad answer.
     return {"answer": claims}
+
+
+def sent(version):
+    """Return the settings and the queries that this version gets now."""
+    return [SETTINGS, list(VERSIONS[version].values())]
+
+
+def words(reply):
+    """Return what a model wrote before it acted, on one line. Its answer is left out.
+
+    The service sends a summary of the thinking, never all of it, so this is a hint at a reason.
+    """
+    answered = reply["stop_reason"] == "end_turn"
+    parts = [block[block["type"]] for block in reply["content"]
+             if block["type"] == "thinking" or block["type"] == "text" and not answered]
+    return " ".join(" ".join(parts).split())
 
 
 def cost(model, tokens_in, tokens_out):
@@ -199,7 +238,7 @@ class Budget:
         self.calls.append(call)
 
 
-def ask_model(send, budget, can_look_up, model=MODEL):
+def ask_model(send, budget, queries, model=MODEL):
     """Return a policy that asks a model, and the list in which it keeps its calls.
 
     send takes a request and returns the reply. Make a new policy for each case. A reply that
@@ -208,7 +247,7 @@ def ask_model(send, budget, can_look_up, model=MODEL):
     calls = []
 
     def decide(question, observations):
-        request = build_request(question, observations, can_look_up, model)
+        request = build_request(question, observations, queries, model)
         call = {"request": request, "reply": None, "dollars": most(request), "seconds": None}
         budget.add(call)
         calls.append(call)
@@ -235,10 +274,11 @@ def find_saved(folder, name, version):
 
 
 def play_back(path, name, version):
-    """Return a policy that repeats a saved run for free, a line about it, and its seconds.
+    """Return a policy that repeats a saved run for free, a line about it, its seconds and calls.
 
-    The replies come from the file, and the program does everything else again. Raise ValueError
-    if the file holds no run of this case by this version.
+    The replies come from the file, and the program does everything else again. The list of calls
+    fills up while the policy runs. Raise ValueError if the file holds no run of this case by
+    this version.
     """
     file = Path(path)
     try:
@@ -261,8 +301,8 @@ def play_back(path, name, version):
             raise Stopped(saved["failure"], saved["error"])
         return call["reply"]
 
-    policy, _ = ask_model(send, Budget(float("inf")), VERSIONS[version])
-    return policy, about, seconds
+    policy, repeated = ask_model(send, Budget(float("inf")), VERSIONS[version])
+    return policy, about, seconds, repeated
 
 
 def main(argv=None):
@@ -280,22 +320,23 @@ def main(argv=None):
     case = seen[name]
     question, start = case["question"], {"summary": case["summary"]}
     everything = start | {query: case[query] for query in QUERIES}
-    alone, first, last = (build_request(question, *step) for step in (
-        (start, False), (start, True), (everything, True)))
+    alone, last = (build_request(question, *step) for step in ((start, {}), (everything, QUERIES)))
+    longest = last | {"tools": max(([*queries.values()] for queries in VERSIONS.values()),
+                                   key=lambda tools: len(json.dumps(tools)))}
     for title, text in (
-            ("Both versions: instructions", first["system"]),
-            ("Both versions: first message", first["messages"][0]["content"]),
-            ("Both versions: form of the answer",
-             json.dumps(first["output_config"]["format"]["schema"])),
-            ("Tool version only: queries it can make", "\n".join(
-                f"{tool['name']}: {tool['description']}" for tool in first["tools"])),
-            ("Tool version only: message after both queries", last["messages"][0]["content"]),
+            ("Every version: instructions", alone["system"]),
+            ("Every version: first message", alone["messages"][0]["content"]),
+            ("Every version: form of the answer",
+             json.dumps(alone["output_config"]["format"]["schema"])),
+            *((f"The {version} version: queries it can make", "\n".join(
+                f"{query['name']}: {query['description']}" for query in queries.values())
+               or "none") for version, queries in VERSIONS.items()),
+            ("After both queries: message", last["messages"][0]["content"]),
             ("Settings", json.dumps({key: alone[key] for key in ("model", "max_tokens", "thinking")}
                                     | {"effort": alone["output_config"]["effort"]})),
             ("The most this case can cost, in US dollars", "\n".join(
                 f"{model:<20}{most(alone | {'model': model}):.4f} without queries, "
-                f"{3 * most(last | {'model': model, 'tools': first['tools']}):.4f} with them"
-                for model in PRICES))):
+                f"{3 * most(longest | {'model': model}):.4f} with them" for model in PRICES))):
         print(f"\n=== {title}\n{text}")
     print(f"\nThis is all a model would get for case {name}. Nothing was sent.")
     return 0

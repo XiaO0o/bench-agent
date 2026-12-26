@@ -16,8 +16,9 @@ from batch import run_case
 from cases import CASES
 from findings import CAUSES, FINDINGS, check_form
 from importer import read_object
-from model import (ANSWER, INSTRUCTIONS, PRICES, SETTINGS, SHOWN_BY, Budget, ask_model,
-                   build_request, cost, main, model_view, most, play_back, read_reply)
+from model import (ANSWER, EXPECTED, INSTRUCTIONS, PRICES, QUERIES, SETTINGS, SHOWN_BY, VERSIONS,
+                   Budget, ask_model, build_request, cost, main, model_view, most, play_back,
+                   read_reply, words)
 
 SEEN = read_object(CASES)
 COUNTS = {"frames": 19, "missing_seq": 1}
@@ -70,14 +71,60 @@ class ModelViewTests(unittest.TestCase):
         self.assertEqual(observations, looked_up("sequence", "errors"))
 
 
+class RewordedTests(unittest.TestCase):
+    """The new words say when each query is worth making. They are the only thing that changes."""
+
+    WORDS = {name: query["description"] for name, query in VERSIONS["reworded"].items()}
+
+    def test_each_query_keeps_its_old_sentence_and_gets_more_words(self):
+        """If the old sentence changed too, nobody could tell which change made a difference."""
+        for name, text in self.WORDS.items():
+            with self.subTest(query=name):
+                old = QUERIES[name]["description"]
+                self.assertTrue(text.startswith(f"{old} "), f"begin with the old sentence: {old}")
+
+    def test_nothing_else_changes(self):
+        old, new = ([query | {"description": ""} for query in queries.values()]
+                    for queries in (QUERIES, VERSIONS["reworded"]))
+        self.assertEqual(old, new)
+
+    def test_they_are_a_few_whole_sentences_in_english(self):
+        for name, text in self.WORDS.items():
+            with self.subTest(query=name):
+                self.assertTrue(text.isascii(), "use English letters and signs only")
+                self.assertRegex(text, r"^[A-Z].*\.$", "start with a capital, end with a full stop")
+                self.assertLessEqual(len(text), 250, "every request pays for these words")
+                self.assertNotRegex(text, r"[.,;:][A-Za-z]", "a space is missing after a sign")
+                self.assertNotRegex(text, r"\s\s", "there are two spaces in a row")
+
+    def test_they_only_name_counts_that_the_model_gets(self):
+        for name, text in self.WORDS.items():
+            for count in re.findall(r"\w*_\w*", text):
+                with self.subTest(query=name):
+                    self.assertIn(count, SEEN["A"]["summary"], "the summary has no such count")
+
+    def test_they_are_not_made_for_a_single_case(self):
+        for name, text in self.WORDS.items():
+            with self.subTest(query=name):
+                self.assertLessEqual(set(re.findall(r"\d+", text)), {"0", "1"},
+                                     "another number fits only a few cases")
+                self.assertNotRegex(text, r"\b[Cc]ase\b", "the model gets no name of a case")
+
+    def test_the_expected_result_is_written_down(self):
+        for name, most_possible in (("not needed", 2 * 16), ("worse", 16)):
+            with self.subTest(number=name):
+                self.assertIn(EXPECTED[name], range(most_possible + 1), "write down a number")
+
+
 class RequestTests(unittest.TestCase):
-    def test_the_two_versions_differ_in_the_queries_only(self):
-        for name, case in SEEN.items():
-            with self.subTest(case=name):
-                start = {"summary": case["summary"]}
-                alone = build_request(case["question"], start, False)
-                able = build_request(case["question"], start, True)
+    def test_the_versions_differ_in_the_queries_only(self):
+        for name, version in ((name, version) for name in SEEN for version in list(VERSIONS)[1:]):
+            with self.subTest(case=name, version=version):
+                question, start = SEEN[name]["question"], {"summary": SEEN[name]["summary"]}
+                alone = build_request(question, start, VERSIONS["summary"])
+                able = build_request(question, start, VERSIONS[version])
                 tools = able.pop("tools")
+                self.assertEqual(tools, list(VERSIONS[version].values()))
                 self.assertEqual([tool["name"] for tool in tools], ["sequence", "errors"])
                 self.assertTrue(all(tool["strict"] for tool in tools))
                 self.assertEqual(able.pop("tool_choice"),
@@ -88,7 +135,7 @@ class RequestTests(unittest.TestCase):
         for name, case in SEEN.items():
             with self.subTest(case=name):
                 request = build_request(case["question"], {
-                    query: case[query] for query in ("summary", "sequence", "errors")}, True)
+                    query: case[query] for query in ("summary", "sequence", "errors")}, QUERIES)
                 self.assertNotIn("tools", request)
                 self.assertNotIn("tool_choice", request)
                 self.assertEqual(request["system"], INSTRUCTIONS)
@@ -181,7 +228,7 @@ class CostTests(unittest.TestCase):
         self.assertAlmostEqual(cost("claude-haiku-5-5", 1000, 500), 0.00035)
 
     def test_the_most_a_request_can_cost(self):
-        request = build_request("Any", looked_up("sequence", "errors"), True)
+        request = build_request("Any", looked_up("sequence", "errors"), QUERIES)
         size = sum(len(part.encode()) for part in (
             request["system"], request["messages"][0]["content"], json.dumps(ANSWER)))
         for model in PRICES:  # The service adds some text of its own to each request.
@@ -203,7 +250,7 @@ class CostTests(unittest.TestCase):
 class PolicyTests(unittest.TestCase):
     """The loop runs a model like any other policy."""
 
-    def run_model(self, *replies, can_look_up=True, limit=10, **settings):
+    def run_model(self, *replies, queries=QUERIES, limit=10, **settings):
         """Run case A with these replies. Return its record, the calls and the money spent."""
         waiting, budget = list(replies), Budget(limit)
 
@@ -213,7 +260,7 @@ class PolicyTests(unittest.TestCase):
                 raise reply
             return reply
 
-        policy, calls = ask_model(send, budget, can_look_up, **settings)
+        policy, calls = ask_model(send, budget, queries, **settings)
         return run_case(SEEN["A"], policy), calls, budget.spent()
 
     def test_a_model_looks_things_up_and_answers(self):
@@ -232,7 +279,7 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(all(call["seconds"] >= 0 for call in calls))
 
     def test_the_other_version_answers_from_the_summary(self):
-        record, calls, _ = self.run_model(answers(), can_look_up=False)
+        record, calls, _ = self.run_model(answers(), queries={})
         self.assertEqual((record["status"], record["queries"], record["claims"], len(calls)),
                          ("answered", [], {}, 1))
         self.assertNotIn("tools", calls[0]["request"])
@@ -268,6 +315,20 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual((record["failure"], calls, spent), ("over_budget", [], 0))
 
 
+class WordsTests(unittest.TestCase):
+    def test_everything_but_the_answer_is_put_on_one_line(self):
+        thinking = {"type": "thinking", "thinking": "One number\n\nis missing.\n"}
+        text = {"type": "text", "text": "I look it up."}
+        query = {"type": "tool_use", "name": "sequence", "input": {}}
+        for blocks, ending, expected in (
+                ([thinking, text, query], "tool_use", "One number is missing. I look it up."),
+                ([thinking, text], "end_turn", "One number is missing."),
+                ([query], "tool_use", ""), ([text], "end_turn", ""),
+                ([thinking], "max_tokens", "One number is missing.")):
+            with self.subTest(ending=ending, blocks=len(blocks)):
+                self.assertEqual(words({"content": blocks, "stop_reason": ending}), expected)
+
+
 class PlayBackTests(unittest.TestCase):
     """A saved run ends the way it ended then. Nothing is sent, so it costs nothing."""
 
@@ -280,7 +341,7 @@ class PlayBackTests(unittest.TestCase):
         """Write a run of case A that got these replies, in the form that live.py uses."""
         case, evidence, calls = SEEN["A"], {"summary": SEEN["A"]["summary"]}, []
         for reply in replies:
-            request = build_request(case["question"], evidence, True)
+            request = build_request(case["question"], evidence, QUERIES)
             calls.append({"message": request["messages"][0]["content"], "reply": reply,
                           "dollars": 0.5})
             evidence["sequence"] = case["sequence"]
@@ -289,7 +350,7 @@ class PlayBackTests(unittest.TestCase):
         self.file.write_text(f"{json.dumps(head)}\n{json.dumps(run)}\n", encoding="utf-8")
 
     def play(self, case="A"):
-        policy, about, seconds = play_back(self.file, "A", "tools")
+        policy, about, seconds, _ = play_back(self.file, "A", "tools")
         self.assertRegex(about, r"^claude-haiku-5-5, tools version, saved on 2027-01-02, "
                                 r"requests: (1, dollars: 0\.5|2, dollars: 1\.0)000$")
         self.assertEqual(seconds, 7.5)
@@ -347,16 +408,26 @@ class PrintTests(unittest.TestCase):
         case = SEEN["M"]
         for observations in ({"summary": case["summary"]}, {
                 query: case[query] for query in ("summary", "sequence", "errors")}):
-            request = build_request(case["question"], observations, True)
+            request = build_request(case["question"], observations, QUERIES)
             self.assertIn(request["messages"][0]["content"] + "\n", text)
-        alone = build_request(case["question"], {"summary": case["summary"]}, False)
+        alone = build_request(case["question"], {"summary": case["summary"]}, {})
         self.assertIn(INSTRUCTIONS, text)
         self.assertIn(json.dumps(ANSWER), text)
-        self.assertIn("sequence: Look up the order in which the frames arrived.\n"
+        self.assertIn("=== The summary version: queries it can make\nnone\n", text)
+        self.assertIn("=== The tools version: queries it can make\n"
+                      "sequence: Look up the order in which the frames arrived.\n"
                       "errors: Look up the bytes that belong to no valid record.\n", text)
+        self.assertIn("=== The reworded version: queries it can make\n" + "".join(
+            f"{name}: {query['description']}\n" for name, query in VERSIONS["reworded"].items()),
+                      text)
         self.assertTrue(text.endswith("get for case M. Nothing was sent.\n"))
-        for model in PRICES:
-            self.assertIn(f"{model:<20}{most(alone | {'model': model}):.4f} without", text)
+        full = build_request(case["question"], {
+            query: case[query] for query in ("summary", "sequence", "errors")}, {})
+        for model in PRICES:  # A case takes three requests at most.
+            dearest = max(most(full | {"model": model, "tools": list(queries.values())})
+                          for queries in VERSIONS.values())
+            self.assertIn(f"{model:<20}{most(alone | {'model': model}):.4f} without queries, "
+                          f"{3 * dearest:.4f} with them\n", text)
 
     def test_a_wrong_name_is_refused(self):
         self.assertEqual(self.run_main("Z")[0], 2)

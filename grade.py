@@ -108,6 +108,17 @@ def read_saved(path):
     return head, {"rules": head["cases"], "model": records}[head["policy"]]
 
 
+def sent_to(head, version):
+    """Return the settings and the queries that one version got in a saved file.
+
+    The first files list the queries once, for the only version that had any.
+    """
+    queries = head["tools"]
+    if isinstance(queries, list):
+        queries = {"summary": [], "tools": queries}
+    return [head["settings"], queries[version]]
+
+
 def split_runs(head, records, version, cases):
     """Return the runs in a file. Each has a name, planned cases and records, by case."""
     if head["dataset"] != version:
@@ -116,8 +127,8 @@ def split_runs(head, records, version, cases):
         runs = {None: {"name": "rules", "can_look_up": True, "planned": list(cases)}}
     else:
         runs = {name: {"name": f"{head['model']}, {name} version", "planned": head["cases"],
-                       "can_look_up": VERSIONS[name], "day": head["started"][:10],
-                       "sent": [head["settings"], head["tools"]]} for name in head["versions"]}
+                       "can_look_up": bool(VERSIONS[name]), "day": head["started"][:10],
+                       "sent": sent_to(head, name)} for name in head["versions"]}
     for run in runs.values():
         run["records"] = {}
         if unknown := [name for name in run["planned"] if name not in cases]:

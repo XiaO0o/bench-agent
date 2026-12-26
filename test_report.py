@@ -14,11 +14,14 @@ from unittest.mock import patch
 from batch import run_case
 from dataset import load_cases
 from grade import OUTCOMES
-from report import REPORTS, RESULTS, main, read_rows, same_cases, tally
+from model import QUERIES, VERSIONS, offer
+from report import REPORTS, RESULTS, effect, main, read_rows, same_cases, tally
 from rules import decide
 
 FIRST_RUN = RESULTS / "d11-opus-ab.jsonl"
-SUMMARY, TOOLS = (f"claude-opus-5-6, {name} version" for name in ("summary", "tools"))
+SUMMARY, TOOLS, REWORDED = (f"claude-opus-5-6, {name} version"
+                            for name in ("summary", "tools", "reworded"))
+WORDS = offer(sequence="One.", errors="Two | more.")  # Made up, to test the report.
 _, SEEN, KEY = load_cases()
 
 
@@ -100,6 +103,64 @@ class SameCasesTests(unittest.TestCase):
         self.assertEqual(same_cases([]), [])
 
 
+def ended(outcome, looked_up="", needs="errors"):
+    """Make the row of a case. Unless something else is said, it needs the errors only."""
+    return {"outcome": outcome, "needs": needs, "looked_up": looked_up}
+
+
+class EffectTests(unittest.TestCase):
+    """What counts as better is fixed before the change is tried out."""
+
+    def check(self, expected, *pairs):
+        for before, after in pairs:
+            with self.subTest(before=before, after=after):
+                self.assertEqual(effect(before, after), expected)
+
+    def test_saving_a_query_that_was_not_needed_is_better(self):
+        self.check("better",
+                   (ended("right", "sequence + errors"), ended("right", "errors")),
+                   (ended("right", "errors", "counts"), ended("right", "", "counts")),
+                   (ended("right", "errors + sequence", "counts"),
+                    ended("right", "sequence", "counts")))
+
+    def test_one_more_query_that_was_not_needed_is_worse(self):
+        self.check("worse",
+                   (ended("right", "errors"), ended("right", "sequence + errors")),
+                   (ended("right", "", "counts"), ended("right", "sequence", "counts")))
+
+    def test_as_many_of_them_are_the_same(self):
+        self.check("same",
+                   (ended("right", "errors"), ended("right", "errors")),
+                   (ended("right", "sequence", "counts"), ended("right", "errors", "counts")),
+                   (ended("right", "", "counts"), ended("right", "", "counts")))
+
+    def test_a_new_right_answer_is_better_whatever_it_looked_up(self):
+        for outcome in ("wrong", "failed"):
+            self.check("better",
+                       (ended(outcome, "errors"), ended("right", "sequence + errors")),
+                       (ended(outcome, "sequence + errors"), ended("right", "errors")),
+                       (ended(outcome, "errors"), ended("right", "errors")))
+
+    def test_losing_a_right_answer_is_worse_even_if_it_saves_a_query(self):
+        for outcome in ("wrong", "failed"):
+            self.check("worse",
+                       (ended("right", "sequence + errors"), ended(outcome, "errors")),
+                       (ended("right", "sequence + errors"), ended(outcome)),
+                       (ended("right", "errors"), ended(outcome, "errors")))
+
+    def test_an_answer_that_is_not_right_gets_no_better_by_being_cheap(self):
+        self.check("same",
+                   (ended("wrong", "sequence + errors"), ended("wrong", "errors")),
+                   (ended("wrong", "errors"), ended("failed", "sequence + errors")),
+                   (ended("failed", "sequence + errors"), ended("wrong")))
+
+    def test_the_rows_stay_as_they_are(self):
+        before, after = ended("right", "sequence + errors"), ended("right", "errors")
+        copies = deepcopy([before, after])
+        effect(before, after)
+        self.assertEqual([before, after], copies)
+
+
 class ReportTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -107,9 +168,10 @@ class ReportTests(unittest.TestCase):
         self.saved, self.folder = Path(folder.name, "saved"), Path(folder.name, "new", "reports")
         self.saved.mkdir()
 
-    def run_main(self):
+    def run_main(self, words=WORDS):
         """Return the exit code, the screen, the table by method and case, and the report."""
-        with redirect_stdout(io.StringIO()) as screen, patch("report.RESULTS", self.saved):
+        with redirect_stdout(io.StringIO()) as screen, patch("report.RESULTS", self.saved), \
+                patch.dict("report.VERSIONS", reworded=words):
             code = main(["--folder", str(self.folder)])
         table = self.folder / "development.csv"
         with table.open(encoding="utf-8", newline="") if table.exists() else io.StringIO() as file:
@@ -124,11 +186,16 @@ class ReportTests(unittest.TestCase):
         text = "\n".join(map(json.dumps, change(lines)))
         (self.saved / name).write_text(text, encoding="utf-8")
 
-    def save_made_up(self, name, cases, day, answers):
-        """Write a run in which the summary version abstains and the other one acts by answers."""
+    def save_made_up(self, name, cases, day, answers, reworded=None):
+        """Write a run in which the summary version abstains and the others act as told."""
         head = json.loads(FIRST_RUN.read_text(encoding="utf-8").splitlines()[0])
-        lines = [head | {"cases": cases, "started": f"{day}T10:00:00+00:00"}]
-        for version, act in (("summary", lambda *evidence: {"answer": {}}), ("tools", answers)):
+        acts = {"summary": lambda *evidence: {"answer": {}}, "tools": answers}
+        acts |= {"reworded": reworded} if reworded else {}
+        lines = [head | {
+            "cases": cases, "started": f"{day}T10:00:00+00:00", "versions": list(acts),
+            "tools": {version: list(offered.values()) for version, offered in (
+                ("summary", {}), ("tools", QUERIES), ("reworded", WORDS)) if version in acts}}]
+        for version, act in acts.items():
             lines += [run_case(SEEN[case], act) | {
                 "case": case, "version": version, "calls": [], "seconds": seconds}
                 for seconds, case in enumerate(cases)]
@@ -143,7 +210,7 @@ class ReportTests(unittest.TestCase):
     def test_the_scores_can_be_counted_again_from_the_table(self):
         self.save("first.jsonl")
         code, text, found, report = self.run_main()
-        self.assertEqual((code, len(found)), (0, 48), text)
+        self.assertEqual((code, len(found)), (0, 64), text)
         ended = Counter((method, row["outcome"]) for (method, _), row in found.items())
         score, effort = (self.lines_below(report, title) for title in ("Score", "What it took"))
         for method in ("rules", SUMMARY, TOOLS):
@@ -156,10 +223,10 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(f"\n| {method} | {ended[method, 'right']}/{len(mine)} | "
                               + " | ".join(str(ended[method, name]) for name in list(OUTCOMES)[1:])
                               + " |\n", report)
-        self.assertEqual(set(score), {"rules", SUMMARY, TOOLS})
+        self.assertEqual(set(score), {"rules", SUMMARY, TOOLS, REWORDED})
         self.assertIn(f"rules right 16/16 {SUMMARY} right 0/16, 2 abstained, 14 not run {TOOLS} "
-                      "right 2/16, 14 not run Written in reports: development.csv and "
-                      "development.md", text)
+                      f"right 2/16, 14 not run {REWORDED} right 0/16, 16 not run Written in "
+                      "reports: development.csv and development.md", text)
 
     def test_the_groups_and_the_checks_add_up(self):
         self.save("first.jsonl")
@@ -170,7 +237,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(kinds[TOOLS], ["0/4, 4 not run", "2/12, 10 not run", "0/5, 5 not run",
                                         "2/11, 9 not run"])
         self.assertEqual(checks, {"rules": ["16", "16", "16", "0"], SUMMARY: ["0"] * 4,
-                                  TOOLS: ["2", "2", "2", "0"]})
+                                  TOOLS: ["2", "2", "2", "0"], REWORDED: ["0"] * 4})
         self.assertEqual({row["case"] for row in found.values() if row["needs"] == "counts"},
                          {"C", "E", "G", "P"})
         self.assertEqual({row["case"] for row in found.values() if row["kind"] == "recorded"},
@@ -190,7 +257,8 @@ class ReportTests(unittest.TestCase):
     def test_a_fair_comparison_uses_the_same_cases(self):
         self.save("first.jsonl")
         _, _, _, report = self.run_main()
-        self.assertIn("Only 2 of the 16 cases were run by every method: A, B.", report)
+        self.assertIn(f"Left out here, because it never ran: {REWORDED}.\n\nOnly 2 of the 16 cases "
+                      "were run by every method: A, B.", report)
         self.assertIn(f"| rules | 2/2 |\n| {SUMMARY} | 0/2, 2 abstained |\n| {TOOLS} | 2/2 |\n\n"
                       f"Right on all of them: rules and {TOOLS}.\nThese cases cannot show which "
                       "one is more accurate.\n", report)
@@ -216,10 +284,12 @@ class ReportTests(unittest.TestCase):
 
     def test_a_model_that_was_never_asked_counts_as_not_tested(self):
         code, _, found, report = self.run_main()
-        self.assertEqual((code, len(found)), (0, 48))
+        self.assertEqual((code, len(found)), (0, 64))
         self.assertEqual(Counter(row["outcome"] for row in found.values()),
-                         {"right": 16, "not_run": 32})
-        self.assertIn("No case was run by every method", report)
+                         {"right": 16, "not_run": 48})
+        self.assertIn(f"Left out here, because it never ran: {SUMMARY}; {TOOLS}; {REWORDED}.\n\n"
+                      "No case was run by two methods or more, so there is nothing to compare.",
+                      report)
         self.assertIn(f"\n| {TOOLS} | - | - | - | - | - | - | not tested |\n", report)
         self.assertIn(f"\n- {TOOLS}: {', '.join(KEY)}\n", report)
 
@@ -241,18 +311,22 @@ class ReportTests(unittest.TestCase):
 
     def test_answers_to_other_instructions_are_not_added_up(self):
         self.save("first.jsonl")
-        for changed in ({"settings": {"system": "Be careful."}}, {"tools": []}):
+        for changed, method in (({"settings": {"system": "Be careful."}}, SUMMARY),
+                                ({"tools": []}, TOOLS),
+                                ({"tools": {"summary": [], "tools": []}}, TOOLS)):
             self.save("second.jsonl", lambda lines: [lines[0] | {"cases": ["C"]} | changed])
             code, text, *_ = self.run_main()
             self.assertEqual((code, text), (1, "No report was written: second.jsonl: "
-                                               f"{SUMMARY} had other settings before"))
+                                               f"{method} got other settings or words then"))
 
     def test_when_everything_ran_the_report_says_so(self):
         names = list(KEY)
-        self.save_made_up("first.jsonl", names[:6], "2026-12-01", decide)
-        self.save_made_up("second.jsonl", names[6:], "2026-12-02", decide)
+        self.save_made_up("first.jsonl", names[:6], "2026-12-01", decide, decide)
+        self.save_made_up("second.jsonl", names[6:], "2026-12-02", decide, decide)
         _, text, _, report = self.run_main()
-        self.assertIn(f"{SUMMARY} right 0/16, 4 wrong, 12 abstained {TOOLS} right 16/16 ", text)
+        self.assertIn(f"{SUMMARY} right 0/16, 4 wrong, 12 abstained {TOOLS} right 16/16 "
+                      f"{REWORDED} right 16/16 ", text)
+        self.assertNotIn("Left out here", report)
         self.assertIn("Every method ran all 16 cases, so this compares them on the same ones.",
                       report)
         self.assertIn("Every method ran every planned case.", report)
@@ -272,6 +346,34 @@ class ReportTests(unittest.TestCase):
         report = self.run_main()[-1]
         self.assertEqual(self.lines_below(report, "By check")[TOOLS], ["2", "0", "2", "0"])
 
+    def test_one_change_is_compared_case_by_case(self):
+        def before(question, evidence):  # Case E has 61 frames, and nothing is wrong with it.
+            left = [query for query in ("sequence", "errors") if query not in evidence]
+            if left and evidence["summary"]["frames"] != 61:
+                return left[0]
+            return decide(question, evidence)
+
+        def after(question, evidence):  # Case I has 10 frames.
+            return {"answer": {}} if evidence["summary"]["frames"] == 10 else decide(
+                question, evidence)
+
+        self.save_made_up("first.jsonl", ["A", "C", "D", "E", "I"], "2026-12-01", before, after)
+        self.save_made_up("second.jsonl", ["F"], "2026-12-02", before)  # Only one of the two.
+        with patch("report.EXPECTED", {"not needed": 3, "worse": 2}):
+            report = self.run_main()[-1]
+        self.assertIn("Both versions ran 5 of the 16 cases. Queries that were not needed: 5 with "
+                      "the first words, 0 with the new ones.\n", report)
+        self.assertEqual(self.lines_below(report, "What one change did"), {
+            "sequence": [QUERIES["sequence"]["description"], WORDS["sequence"]["description"]],
+            "errors": [QUERIES["errors"]["description"], "Two \\| more."]})
+        self.assertIn("\n| Better | 3 | A, C, D |\n| Same | 1 | E |\n| Worse | 1 | I |\n", report)
+        self.assertIn("Queries that are not needed: 3. Cases that get\n  worse: 2.\n", report)
+
+    def test_without_the_second_version_there_is_nothing_to_compare(self):
+        self.save("first.jsonl")
+        self.assertIn("\nNo case was run by both versions, so there is nothing to compare.\n",
+                      self.run_main()[-1])
+
     def test_the_report_counts_the_table_and_nothing_else(self):
         def read(path):
             return [row | {"outcome": "wrong"} for row in read_rows(path) if row["case"] < "C"]
@@ -287,7 +389,7 @@ class ReportTests(unittest.TestCase):
         self.save("first.jsonl")
         self.save("second.jsonl", lambda lines: [lines[0] | {"model": "other"}, *lines[1:]])
         _, _, found, report = self.run_main()
-        self.assertEqual(len(found), 80)
+        self.assertEqual(len(found), 96)
         self.assertEqual(self.lines_below(report, "Score")["other, tools version"][0], "2/16")
 
     def test_a_wrong_answer_and_a_failed_run_are_explained(self):
@@ -348,7 +450,7 @@ class ReportTests(unittest.TestCase):
     def test_the_stored_report_is_the_one_that_this_program_writes(self):
         """The time that the rules take differs from run to run, so it is left out here."""
         self.saved = RESULTS
-        _, _, _, report = self.run_main()
+        _, _, _, report = self.run_main(VERSIONS["reworded"])
         self.assertEqual((REPORTS / "development.md").read_text(encoding="utf-8"), report)
         stored, new = (read_rows(folder / "development.csv") for folder in (REPORTS, self.folder))
         for row in stored + new:

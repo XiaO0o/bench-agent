@@ -15,6 +15,9 @@ A case is right if its findings and its evidence match the answer key and it nam
 | rules | 16/16 | 0 | 0 | 0 | 0 |
 | claude-opus-5-6, summary version | 4/16 | 0 | 12 | 0 | 0 |
 | claude-opus-5-6, tools version | 16/16 | 0 | 0 | 0 | 0 |
+| claude-opus-5-6, reworded version | 0/16 | 0 | 0 | 0 | 16 |
+
+Left out here, because it never ran: claude-opus-5-6, reworded version.
 
 Every method ran all 16 cases, so this compares them on the same ones.
 
@@ -28,6 +31,7 @@ These cases cannot show which one is more accurate.
 | rules | 4/4 | 12/12 | 5/5 | 11/11 |
 | claude-opus-5-6, summary version | 4/4 | 0/12, 12 abstained | 3/5, 2 abstained | 1/11, 10 abstained |
 | claude-opus-5-6, tools version | 4/4 | 12/12 | 5/5 | 11/11 |
+| claude-opus-5-6, reworded version | 0/4, 4 not run | 0/12, 12 not run | 0/5, 5 not run | 0/11, 11 not run |
 
 The summary version cannot be right on a case that needs a query. The best it can do there is
 abstain.
@@ -39,6 +43,7 @@ abstain.
 | rules | 16 | 16 | 16 | 0 |
 | claude-opus-5-6, summary version | 4 | 4 | 4 | 0 |
 | claude-opus-5-6, tools version | 16 | 16 | 16 | 0 |
+| claude-opus-5-6, reworded version | 0 | 0 | 0 | 0 |
 
 ## What it took
 
@@ -47,6 +52,7 @@ abstain.
 | rules | 14 | 0 | 0 | 0.0000 | under 0.1 | under 0.1 | this run |
 | claude-opus-5-6, summary version | 0 | 0 | 16 | 0.1595 | 3.7 | 4.3 | 2026-12-24, 2026-12-25 |
 | claude-opus-5-6, tools version | 18 | 4 | 34 | 0.3162 | 3.7 | 5.0 | 2026-12-24, 2026-12-25 |
+| claude-opus-5-6, reworded version | - | - | - | - | - | - | not tested |
 
 A date means that live.py asked the model on that day and saved its replies. No request was sent
 to make this report. The time of the model includes the network.
@@ -56,26 +62,46 @@ not needed:
 
 - claude-opus-5-6, tools version: sequence for D, F, O; errors for P
 
+## What one change did
+
+The reworded version is the tools version with one addition: it is told when each query is worth
+making. Nothing else differs. The new words were written after a look at what the first ones did
+in these cases, so this does not show what they would do in new ones.
+
+| Query | Tools version | Reworded version |
+| --- | --- | --- |
+| sequence | Look up the order in which the frames arrived. | Look up the order in which the frames arrived. Use this query if frames > 0 and (missing_seq > 0 or excluded > 0). Otherwise, skip this query. |
+| errors | Look up the bytes that belong to no valid record. | Look up the bytes that belong to no valid record. Use this query if frames > 0 and (bad_crc > 0 or unparsed_bytes > 0). Otherwise, skip this query. |
+
+Two things were fixed before the reworded version was asked.
+
+- What counts as better. Being right comes first. If both answers are right, fewer queries that
+  were not needed are better. If neither is right, the case counts as the same.
+- What the author of the words expected. Queries that are not needed: 0. Cases that get
+  worse: 0.
+
+No case was run by both versions, so there is nothing to compare.
+
 ## Every case
 
-| Case | Source | Needs | Right findings | rules | claude-opus-5-6, summary version | claude-opus-5-6, tools version |
-| --- | --- | --- | --- | --- | --- | --- |
-| A | made up, skip-and-repeat | sequence | late, repeated | right | abstained | right |
-| B | made up, skip-and-repeat | sequence | missing, repeated | right | abstained | right |
-| C | recorded, day7/sync-a | counts | no_bytes | right | right | right |
-| D | recorded, day7/sync-a-v2 | errors | cut_off | right | abstained | right |
-| E | recorded, day9/a-first | counts | clean | right | right | right |
-| F | recorded, day9/b-reopen | errors | cut_off | right | abstained | right |
-| G | recorded, day11/03-b-52hz | counts | clean | right | right | right |
-| H | made up, late-by-three | sequence | late | right | abstained | right |
-| I | made up, two-missing | sequence | missing | right | abstained | right |
-| J | made up, late-and-missing | sequence | late, missing | right | abstained | right |
-| K | made up, repeat-at-the-end | sequence | repeated | right | abstained | right |
-| L | made up, restart | sequence | restarted | right | abstained | right |
-| M | made up, damaged | sequence + errors | damaged | right | abstained | right |
-| N | made up, missing-and-damaged | sequence + errors | missing, damaged | right | abstained | right |
-| O | made up, noise | errors | stray_bytes | right | abstained | right |
-| P | made up, no-frame | counts | no_frame | right | right | right |
+| Case | Source | Needs | Right findings | rules | claude-opus-5-6, summary version | claude-opus-5-6, tools version | claude-opus-5-6, reworded version |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | made up, skip-and-repeat | sequence | late, repeated | right | abstained | right | not run |
+| B | made up, skip-and-repeat | sequence | missing, repeated | right | abstained | right | not run |
+| C | recorded, day7/sync-a | counts | no_bytes | right | right | right | not run |
+| D | recorded, day7/sync-a-v2 | errors | cut_off | right | abstained | right | not run |
+| E | recorded, day9/a-first | counts | clean | right | right | right | not run |
+| F | recorded, day9/b-reopen | errors | cut_off | right | abstained | right | not run |
+| G | recorded, day11/03-b-52hz | counts | clean | right | right | right | not run |
+| H | made up, late-by-three | sequence | late | right | abstained | right | not run |
+| I | made up, two-missing | sequence | missing | right | abstained | right | not run |
+| J | made up, late-and-missing | sequence | late, missing | right | abstained | right | not run |
+| K | made up, repeat-at-the-end | sequence | repeated | right | abstained | right | not run |
+| L | made up, restart | sequence | restarted | right | abstained | right | not run |
+| M | made up, damaged | sequence + errors | damaged | right | abstained | right | not run |
+| N | made up, missing-and-damaged | sequence + errors | missing, damaged | right | abstained | right | not run |
+| O | made up, noise | errors | stray_bytes | right | abstained | right | not run |
+| P | made up, no-frame | counts | no_frame | right | right | right | not run |
 
 ## Wrong answers and failed runs
 
@@ -83,12 +109,13 @@ None.
 
 ## Not tested
 
-Every method ran every planned case.
+- claude-opus-5-6, reworded version: A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P
 
 ## What this does not show
 
 - These are few cases. A difference of one or two proves nothing.
-- The model was asked about each case once. It could answer differently the next time.
+- The model was asked about each case once. It could answer differently the next time, so a small
+  difference between two of its versions can be chance.
 - The model was told what each finding means, by the author of the cases. This does not show how
   it would do without that.
 - The made-up cases show how a method reads a pattern, not how often it happens on a real line.

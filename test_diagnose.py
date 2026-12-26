@@ -269,6 +269,18 @@ class DiagnoseTests(unittest.TestCase):
                 self.assertIn(reason, text)
                 self.assertIn("Only live.py asks a model, and that costs money.", text)
 
+    def test_what_the_model_wrote_is_shown_on_request(self):
+        code, text = self.run_main("P", "--policy", "tools", "--words")
+        self.assertEqual(code, 0)
+        self.assertIn("2. It looks up errors\n    Thinks  Checking the byte count: 480 bytes, "
+                      "but zero frames", text)
+        self.assertIn("3. It answers after TIME\n    Thinks  (nothing was written)\n"
+                      "  no_frame: ", text)
+        self.assertNotIn("Thinks", self.run_main("P", "--policy", "tools")[1])
+        for policy in ("rules", "manual"):
+            code, text = self.run_main("P", "--policy", policy, "--words")
+            self.assertEqual((code, "--words needs a model" in text), (2, True))
+
     def test_the_saved_run_is_looked_for_in_every_file(self):
         head, *runs = SAVED.read_text(encoding="utf-8").splitlines()
         (self.folder / "a.jsonl").write_text("\n".join([head, runs[1]]), encoding="utf-8")

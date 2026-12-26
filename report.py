@@ -16,7 +16,7 @@ from batch import run_case
 from dataset import changes, faults, load_cases, load_frozen, rebuild, register
 from findings import write_out
 from grade import OUTCOMES, grade, read_runs
-from model import MODEL, QUERIES, RESULTS, VERSIONS
+from model import EXPECTED, MODEL, QUERIES, RESULTS, VERSIONS, sent
 
 REPORTS = Path(__file__).with_name("reports")
 
@@ -60,6 +60,23 @@ not needed:
 
 {extra}
 
+## What one change did
+
+The reworded version is the tools version with one addition: it is told when each query is worth
+making. Nothing else differs. The new words were written after a look at what the first ones did
+in these cases, so this does not show what they would do in new ones.
+
+{words}
+
+Two things were fixed before the reworded version was asked.
+
+- What counts as better. Being right comes first. If both answers are right, fewer queries that
+  were not needed are better. If neither is right, the case counts as the same.
+- What the author of the words expected. Queries that are not needed: {extras}. Cases that get
+  worse: {worse}.
+
+{change}
+
 ## Every case
 
 {cases}
@@ -75,7 +92,8 @@ not needed:
 ## What this does not show
 
 - These are few cases. A difference of one or two proves nothing.
-- The model was asked about each case once. It could answer differently the next time.
+- The model was asked about each case once. It could answer differently the next time, so a small
+  difference between two of its versions can be chance.
 - The model was told what each finding means, by the author of the cases. This does not show how
   it would do without that.
 - The made-up cases show how a method reads a pattern, not how often it happens on a real line.
@@ -128,6 +146,32 @@ def same_cases(rows):
     return [case for case, ran in ran_by_case.items() if ran == methods]
 
 
+def effect(before, after):
+    """Say what a change did to one case: "better", "worse" or "same".
+
+    before, after  the rows of this case without and with the change. row["outcome"] says how
+                   the case ended, and not_needed(row) lists the queries that were not needed.
+
+    Being right comes first. If only one of the two is right, the queries do not matter. If both
+    are right, fewer queries that were not needed are better. If neither is right, return "same",
+    because a wrong answer does not get better by being cheap.
+    """
+    before_right = before["outcome"] == "right"
+    after_right = after["outcome"] == "right"
+    if before_right != after_right:
+        return "better" if after_right else "worse"
+    if not before_right:
+        return "same"
+
+    before_extra = len(not_needed(before))
+    after_extra = len(not_needed(after))
+    if after_extra < before_extra:
+        return "better"
+    if after_extra > before_extra:
+        return "worse"
+    return "same"
+
+
 def check_dataset():
     """Rebuild every case in a new database. Raise ValueError if one is not the frozen one."""
     built, _ = rebuild()
@@ -139,21 +183,22 @@ def check_dataset():
 def saved_answers(version, cases, folder):
     """Return what each version of the model answered, by case, from all files of live.py.
 
-    Raise ValueError if a case was asked twice, because only the first answer counts, or if the
-    files differ in what was sent with every request.
+    Raise ValueError if a case was asked twice, because only the first answer counts, or if a
+    version did not get the settings and the words that the report shows for it.
     """
-    found = {f"{MODEL}, {name} version": {"can_look_up": can_look_up, "records": {}}
-             for name, can_look_up in VERSIONS.items()}
+    found = {f"{MODEL}, {name} version": {"can_look_up": bool(queries), "records": {},
+                                          "sent": sent(name)}
+             for name, queries in VERSIONS.items()}
     for path in sorted(folder.glob("*.jsonl")):
         for run in read_runs(path, version, cases):
             whole = found.setdefault(run["name"], {"can_look_up": run["can_look_up"],
-                                                   "records": {}})
+                                                   "records": {}, "sent": run.get("sent")})
             if twice := sorted(whole["records"].keys() & run["records"].keys()):
                 raise ValueError(f"{path.name}: {run['name']} was asked before about case "
                                  f"{', '.join(twice)}")
             try:
-                if whole.setdefault("sent", run["sent"]) != run["sent"]:
-                    raise ValueError(f"{path.name}: {run['name']} had other settings before")
+                if whole["sent"] != run["sent"]:
+                    raise ValueError(f"{path.name}: {run['name']} got other settings or words then")
                 for name, record in run["records"].items():
                     whole["records"][name] = record | {
                         "ran": run["day"], "requests": len(record["calls"]),
@@ -233,10 +278,14 @@ def score(rows):
 
 
 def same(rows):
-    """Compare the methods on the cases that all of them ran."""
-    names, planned = same_cases(rows), len({row["case"] for row in rows})
-    if not names:
-        return "No case was run by every method, so this does not compare them."
+    """Compare the methods on the cases that all of them ran. Leave out those that never ran."""
+    planned = len({row["case"] for row in rows})
+    never = [method for method, counts in tally(rows).items() if counts["not_run"] == planned]
+    rows = [row for row in rows if row["method"] not in never]
+    note = f"Left out here, because it never ran: {'; '.join(never)}.\n\n" if never else ""
+    names = same_cases(rows)
+    if not names or len(tally(rows)) < 2:
+        return note + "No case was run by two methods or more, so there is nothing to compare."
     counts = tally([row for row in rows if row["case"] in names])
     if len(names) == planned:
         text = f"Every method ran all {planned} cases, so this compares them on the same ones."
@@ -249,7 +298,7 @@ def same(rows):
     if len(best) > 1:
         text += (f"\n\nRight on all of them: {' and '.join(best)}.\nThese cases cannot show which "
                  "one is more accurate.")
-    return text
+    return note + text
 
 
 def kinds(rows):
@@ -292,6 +341,32 @@ def extra(rows):
     return "\n".join(f"- {method}: " + "; ".join(
         f"{query} for {', '.join(names)}" for query, names in queries.items())
         for method, queries in found.items()) or "None."
+
+
+def words():
+    """Show what the two versions are told about each query."""
+    return table(["Query", "Tools version", "Reworded version"], [
+        [name, *(offered[name]["description"].replace("|", "\\|")
+                 for offered in (VERSIONS["tools"], VERSIONS["reworded"]))] for name in QUERIES])
+
+
+def change(rows):
+    """Compare the two versions that differ in these words, on every case that both ran."""
+    before, after = ({row["case"]: row for row in rows
+                      if row["method"] == f"{MODEL}, {version} version"}
+                     for version in ("tools", "reworded"))
+    both = same_cases([*before.values(), *after.values()]) if before and after else []
+    if not both:
+        return "No case was run by both versions, so there is nothing to compare."
+    found = {"better": [], "same": [], "worse": []}
+    for name in both:
+        found[effect(before[name], after[name])].append(name)
+    extras = [sum(len(not_needed(some[name])) for name in both) for some in (before, after)]
+    return (f"Both versions ran {len(both)} of the {len(before)} cases. Queries that were not "
+            f"needed: {extras[0]} with the first words, {extras[1]} with the new ones.\n\n"
+            + table(["With the new words", "Number of cases", "Cases"], [
+                [word.capitalize(), str(len(names)), ", ".join(names) or "-"]
+                for word, names in found.items()]))
 
 
 def duration(seconds):
@@ -349,8 +424,9 @@ def write_report(rows, version):
     code = hashlib.sha256(Path(rules.__file__).read_bytes()).hexdigest()
     return REPORT.format(version=version, code=code, score=score(rows), same=same(rows),
                          kinds=kinds(rows), checks=checks(rows), effort=effort(rows),
-                         extra=extra(rows), cases=every_case(rows), mistakes=mistakes(rows),
-                         missing=missing(rows))
+                         extra=extra(rows), words=words(), extras=EXPECTED["not needed"],
+                         worse=EXPECTED["worse"], change=change(rows), cases=every_case(rows),
+                         mistakes=mistakes(rows), missing=missing(rows))
 
 
 def main(argv=None):

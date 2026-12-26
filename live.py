@@ -7,14 +7,15 @@ import argparse
 import json
 from collections import Counter
 from datetime import datetime, timezone
+from itertools import combinations
 from pathlib import Path
 
 from agent import Stopped
 from batch import SECONDS, compare, run_case
 from dataset import load_cases
 from findings import write_out
-from grade import OUTCOMES, grade, read_saved
-from model import MODEL, QUERIES, RESULTS, SETTINGS, VERSIONS, Budget, ask_model
+from grade import OUTCOMES, grade, read_saved, sent_to
+from model import MODEL, RESULTS, SETTINGS, VERSIONS, Budget, ask_model, sent
 
 SERVICE = "https://api.anthropic.com"  # Nothing is sent to any other address.
 # The development cases. Of the recorded ones, C to G, only counts, sequence numbers and byte
@@ -60,17 +61,23 @@ def trace(call):
 def asked(folder):
     """Return the cases with a saved record, each with the version of the model that ran it.
 
-    None of them is asked again, because only the first answer counts. With another model, other
-    settings or other queries it is a new question.
+    None of them is asked again, because only the first answer counts. With another model it is a
+    new question. Raise ValueError if a version with answers gets something else now, because
+    nobody could tell which of its answers belong to what.
     """
-    now, found = [MODEL, SETTINGS, list(QUERIES.values())], set()
+    found = set()
     for path in sorted(folder.glob("*.jsonl")):
         try:
             head, records = read_saved(path)
-            if [head["model"], head["settings"], head["tools"]] == now:
-                found |= {(record["case"], record["version"]) for record in records}
+            if head["model"] != MODEL:
+                continue
+            found |= {(record["case"], record["version"]) for record in records}
+            changed = [name for name in head["versions"] if sent_to(head, name) != sent(name)]
         except (KeyError, TypeError, ValueError):
             raise ValueError(f"{path.name} does not show what was asked before") from None
+        if changed:
+            raise ValueError(f"{path.name} has answers of the {changed[0]} version, which got "
+                             "other settings or words then. Give the new ones their own version")
     return found
 
 
@@ -102,9 +109,9 @@ def run_cases(todo, seen, key, send, budget, keep):
 
 def show_totals(records, key):
     print()
-    for version, can_look_up in VERSIONS.items():
+    for version, queries in VERSIONS.items():
         if mine := [record for record in records if record["version"] == version]:
-            ended = Counter(grade(record, key[record["case"]], can_look_up)["outcome"]
+            ended = Counter(grade(record, key[record["case"]], queries)["outcome"]
                             for record in mine)
             counts = ", ".join(f"{ended[name]} {name}" for name in OUTCOMES if name != "not_run")
             calls = [call for record in mine for call in record["calls"]]
@@ -132,6 +139,9 @@ def main(argv=None):
     if refused := [name for name in names if name not in APPROVED]:
         cli.error(f"{', '.join(refused)} must not be sent. Only {', '.join(APPROVED)} may leave "
                   "this computer")
+    if any(first == second for first, second in combinations(VERSIONS.values(), 2)):
+        cli.error("two versions of the model would get the same, so one of them would be asked "
+                  "twice")
     if args.save.suffix != ".jsonl" or args.save.resolve().parent != RESULTS.resolve():
         cli.error(f"save it as {RESULTS.name}/NAME.jsonl. Nothing looks for answers elsewhere, so "
                   "the same cases could be asked again")
@@ -161,12 +171,13 @@ def main(argv=None):
     if len(todo) < len(names) * len(VERSIONS):
         print("What has a saved answer is not asked again.")
     with file:
+        versions = [name for name in VERSIONS if name in {version for _, version in todo}]
         keep({"policy": "model", "model": MODEL, "settings": SETTINGS,
-              "tools": list(QUERIES.values()), "package": package,
+              "tools": {name: list(VERSIONS[name].values()) for name in versions},
+              "package": package,
               "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "dataset": dataset, "cases": list(dict.fromkeys(name for name, _ in todo)),
-              "versions": [name for name in VERSIONS if name in {version for _, version in todo}],
-              "limit_dollars": args.spend})
+              "versions": versions, "limit_dollars": args.spend})
         reason = run_cases(todo, seen, key, send, budget, keep)
     if not lines[1:]:
         args.save.unlink()

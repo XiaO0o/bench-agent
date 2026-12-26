@@ -13,8 +13,8 @@ from unittest.mock import patch
 from agent import Stopped
 from batch import SECONDS, compare, run_case
 from dataset import load_cases, load_frozen
-from live import APPROVED, VERSIONS, connect, main
-from model import MODEL, RESULTS, Budget, ask_model, build_request
+from live import APPROVED, asked, connect, main
+from model import MODEL, QUERIES, RESULTS, VERSIONS, Budget, ask_model, build_request, offer
 from test_model import answers, looks_up, says
 
 
@@ -51,6 +51,7 @@ def service(*replies):
     return package
 
 
+TWO = {name: VERSIONS[name] for name in ("summary", "tools")}
 # Both versions answer A, then both answer B.
 GOOD = [answers(),
         looks_up("sequence"), answers(("late", ["arrival 5"]), ("repeated", ["arrival 4"])),
@@ -95,13 +96,14 @@ class LiveTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.file = Path(folder.name) / "new" / "first.jsonl"
 
-    def run_main(self, package, *cases, spend="10", save=True, results=None):
+    def run_main(self, package, *cases, spend="10", save=True, results=None, versions=TWO):
         """Return the exit code and the screen. The new file is in results if nothing is said."""
         argv = [*cases, *(["--spend", spend] if spend else []),
                 *(["--save", str(self.file)] if save else [])]
         with redirect_stdout(io.StringIO()) as screen, redirect_stderr(screen), \
                 patch.dict(sys.modules, anthropic=package), \
-                patch("live.RESULTS", results or self.file.parent):
+                patch("live.RESULTS", results or self.file.parent), \
+                patch.dict("model.VERSIONS", versions, clear=True):
             try:
                 code = main(argv)
             except SystemExit as stop:
@@ -142,12 +144,13 @@ class LiveTests(unittest.TestCase):
         package = service(*GOOD)
         self.run_main(package, "A", "B")
         head, *runs = self.saved()
-        tools, rebuilt = {tool["name"]: tool for tool in head["tools"]}, []
-        for call in [call for run in runs for call in run["calls"]]:
+        rebuilt = []
+        for version, call in [(run["version"], call) for run in runs for call in run["calls"]]:
             request = {"model": head["model"], **head["settings"],
                        "messages": [{"role": "user", "content": call["message"]}]}
             if call["tools"]:
-                request |= {"tools": [tools[name] for name in call["tools"]],
+                request |= {"tools": [tool for tool in head["tools"][version]
+                                      if tool["name"] in call["tools"]],
                             "tool_choice": {"type": "auto", "disable_parallel_tool_use": True}}
             rebuilt.append(request)
         self.assertEqual(rebuilt, package.sent)
@@ -199,17 +202,51 @@ class LiveTests(unittest.TestCase):
             "Nothing was asked. All of this has a saved answer, and only the first counts.")))
         self.assertEqual((package.sent, self.file.exists()), ([], False))
 
-    def test_a_question_with_other_settings_is_a_new_one(self):
+    def test_another_model_is_asked_everything_again(self):
         self.run_main(service(*GOOD), "A", "B")
         first, self.file = self.file, self.file.with_name("second.jsonl")
         head, *runs = self.saved_as("first.jsonl")
-        for change in ({"model": "other"}, {"settings": {}}, {"tools": []}):
-            with self.subTest(change=change):
-                first.write_text("\n".join(map(json.dumps, [head | change, *runs])),
-                                 encoding="utf-8")
+        first.write_text("\n".join(map(json.dumps, [head | {"model": "other"}, *runs])),
+                         encoding="utf-8")
+        package = service(*GOOD)
+        self.assertEqual((self.run_main(package, "A", "B")[0], len(package.sent)), (0, 7))
+
+    def test_a_version_with_answers_keeps_its_settings_and_its_words(self):
+        """Otherwise nobody could tell which of its answers belong to which words."""
+        self.run_main(service(*GOOD), "A", "B")
+        self.file = self.file.with_name("second.jsonl")
+        head, *runs = self.saved_as("first.jsonl")
+        words = offer(sequence="Other words.", errors="More of them.")
+        for change, versions, name in (
+                ({"settings": {}}, TWO, "summary"), ({}, TWO | {"tools": words}, "tools"),
+                ({"tools": {"summary": [], "tools": []}}, TWO, "tools")):
+            with self.subTest(change=change, name=name):
+                self.file.with_name("first.jsonl").write_text(
+                    "\n".join(map(json.dumps, [head | change, *runs])), encoding="utf-8")
                 package = service(*GOOD)
-                self.assertEqual((self.run_main(package, "A", "B")[0], len(package.sent)), (0, 7))
-                self.file.unlink()
+                code, text = self.run_main(package, "A", "D", versions=versions)
+                self.assertEqual((code, package.sent, self.file.exists()), (1, [], False))
+                self.assertIn(f"Not tested: ValueError: first.jsonl has answers of the {name} "
+                              "version, which got other settings or words then. Give the new ones "
+                              "their own version", text)
+
+    def test_a_version_with_other_words_is_asked_on_its_own(self):
+        self.run_main(service(*GOOD), "A", "B")
+        self.file = self.file.with_name("second.jsonl")
+        words = offer(sequence="Other words.", errors="More of them.")
+        package = service(*GOOD[1:3])
+        code, text = self.run_main(package, "A", versions=TWO | {"reworded": words})
+        self.assertEqual((code, len(package.sent)), (0, 2), text)
+        self.assertEqual(package.sent[0]["tools"], list(words.values()))
+        head, run = self.saved()
+        self.assertEqual((head["versions"], head["tools"], run["version"]),
+                         (["reworded"], {"reworded": list(words.values())}, "reworded"))
+
+    def test_versions_that_get_the_same_are_not_asked(self):
+        package = service(*GOOD)
+        code, text = self.run_main(package, "A", versions=TWO | {"reworded": dict(QUERIES)})
+        self.assertEqual((code, package.sent, self.file.exists()), (2, [], False))
+        self.assertIn("two versions of the model would get the same", text)
 
     def test_without_a_first_reply_the_model_counts_as_not_tested(self):
         for error, spend, reason in (
@@ -255,7 +292,7 @@ class LiveTests(unittest.TestCase):
         _, seen, _ = load_cases()
         for name in APPROVED:
             evidence = {part: seen[name][part] for part in fields}
-            request = build_request(seen[name]["question"], evidence, True)
+            request = build_request(seen[name]["question"], evidence, QUERIES)
             sent = json.loads(request["messages"][0]["content"])
             with self.subTest(case=name):
                 self.assertEqual(sent.pop("question"), seen["A"]["question"])
@@ -316,6 +353,11 @@ class LiveTests(unittest.TestCase):
 
 
 class SavedRunTests(unittest.TestCase):
+    def test_no_question_that_has_a_saved_answer_is_open(self):
+        """The first two files list the queries in another form. They still have to count."""
+        first = {(name, version) for name in APPROVED for version in ("summary", "tools")}
+        self.assertLessEqual(first, asked(RESULTS))
+
     def test_every_saved_run_can_be_recomputed_from_its_replies(self):
         """The replies of the real model go through the same program again, without a network."""
         _, seen, key = load_cases()

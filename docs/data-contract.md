@@ -308,11 +308,12 @@ A saved file always holds all cases and is never overwritten.
 [model.py](../model.py) builds every request and [live.py](../live.py) sends it.
 `python3 -B model.py A` prints all of it for one case and sends nothing.
 
-| Part of a request | Summary version | Tool version |
-|---|---|---|
-| Instructions, question, summary, form of the answer, settings | The same | The same |
-| `sequence` and `errors` | Never | Each one after it asked for it |
-| Queries on offer | None | Those it has not made yet |
+| Part of a request | `summary` | `tools` | `reworded` |
+|---|---|---|---|
+| Instructions, question, summary, form of the answer, settings | The same | The same | The same |
+| `sequence` and `errors` | Never | Each one after it asked for it | As for `tools` |
+| Queries on offer | None | Those it has not made yet | As for `tools` |
+| What it is told about a query | Nothing | What the query shows | Also when to make it |
 
 - Each decision is a new request. It holds the question and all evidence so far, but no earlier
   reply, so it shows exactly what the decision rests on.
@@ -329,8 +330,11 @@ Only `live.py` uses a network. It accepts the 16 development cases and refuses e
 Of the recorded ones, C to G, only counts, sequence numbers and byte positions are sent.
 
 - Each version is asked about a case once. A case with a saved record in `results` is skipped,
-  unless the model, the settings or the queries are different now.
-- Both versions answer a case before the next one starts. If a run stops early, they can still
+  unless the model is another one now.
+- A version that has answers keeps its settings and its words. If `model.py` gives it something
+  else now, nothing is asked. New words need a version of their own, so every answer belongs to
+  known words.
+- All versions answer a case before the next one starts. If a run stops early, they can still
   be compared on the same cases.
 - Each request is sent once and given up after 50 seconds, before the loop gives up.
 - Before each request, the most it can cost is added to the money spent so far. If the sum is
@@ -343,7 +347,8 @@ Of the recorded ones, C to G, only counts, sequence numbers and byte positions a
   the service has replied before.
 
 `--save` writes a new file in `results` with one JSON object on each line. The first line holds
-what all requests share: model, settings, queries, package, dataset version, time and limit.
+what all requests share: model, settings, package, dataset version, time and limit, and the
+queries of each version. The first two files list the queries once, for the tools version.
 Every other line is the record of one case, with `version` and `calls` added.
 
 | Field of a call | Meaning |
@@ -365,13 +370,16 @@ the answer. A record is a development case, or a development capture in the data
 |---|---|
 | `rules` | The rules. This is the default. |
 | `manual` | A person at the practice screen |
-| `summary`, `tools` | One of the two versions of the model |
+| `summary`, `tools`, `reworded` | One of the versions of the model |
 
 No report uses a network. The replies of a model come from a file that `live.py` saved, and the
 program works out everything else again. A saved reply is only used for the evidence it was given
 for. Without a saved run, the model counts as not tested.
 
 The scope and the source next to each count are for the reader. The policy gets neither.
+
+`--words` adds what the model wrote before each step. The service sends a summary of the
+thinking, never all of it, so these words hint at a reason and prove nothing.
 
 [locate.py](../locate.py) leads each place of an answer back to its source.
 
@@ -513,10 +521,31 @@ each method and each planned case.
 nothing else, so every total can be counted again.
 
 - Every method has the same plan. A case that was not run keeps its row and stays in the total.
-- Methods are only compared on the cases that all of them ran.
-- Only the first answer to a case counts. The program stops if a case was asked twice, or if two
-  files of one version differ in the instructions, the settings or the queries.
+- Methods are only compared on the cases that all of them ran. A method that never ran is left
+  out of this comparison and listed as not tested.
+- Only the first answer to a case counts. The program stops if a case was asked twice, or if a
+  version got other settings or words than `model.py` holds for it.
 - A query was not needed if the right answer cites nothing that only this query shows.
+
+## Effect of one change
+
+The tools version and the reworded version of the model can make the same two queries. The
+reworded version keeps every word that the tools version gets, and is also told when each query
+is worth making. Nothing else differs. `effect()` in `report.py` compares the two case by case,
+on the cases that both ran.
+
+| Before | After | The case got |
+|---|---|---|
+| Not right | Right | Better |
+| Right | Not right | Worse |
+| Right | Right, fewer queries that were not needed | Better |
+| Right | Right, more of them | Worse |
+| Right | Right, as many of them | Same |
+| Not right | Not right | Same |
+
+Being right comes first, so a wrong answer never gets better by being cheap. This table, the new
+words and the result that their author expected (`EXPECTED` in `model.py`) were fixed before the
+reworded version was asked.
 
 ## Dataset version
 
