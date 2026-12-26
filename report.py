@@ -1,4 +1,4 @@
-"""Compare all methods on the development cases. Write a table, and a report counted from it.
+"""Compare all methods on the development cases. Write a table, a report and a picture of it.
 
 Nothing here uses a network. The rules answer while this runs. What a model says comes from the
 files that live.py has saved.
@@ -13,12 +13,19 @@ from statistics import median
 import rules
 from answers import needed_tools
 from batch import run_case
+from chart import draw
 from dataset import changes, faults, load_cases, load_frozen, rebuild, register
 from findings import write_out
 from grade import OUTCOMES, grade, read_runs
 from model import EXPECTED, MODEL, QUERIES, RESULTS, VERSIONS, sent
 
 REPORTS = Path(__file__).with_name("reports")
+
+# Each method in a few words.
+ABOUT = {"rules": "Rules written by hand",
+         f"{MODEL}, summary version": "Model, counts only",
+         f"{MODEL}, tools version": "Model, can query",
+         f"{MODEL}, reworded version": "Model, told when to query"}
 
 REPORT = """\
 # Results on the development cases
@@ -28,6 +35,12 @@ Made by `python3 -B report.py` from version {version} of the dataset. Every numb
 
 The rules were written with these cases in view, so their score says little about new
 recordings. The held-out cases were not used.
+
+![Right answers, queries and cost of each method]({picture})
+
+All versions of the model start with the counts of a recording. The summary version gets no more.
+The tools version can also query the order of arrival and the errors. The reworded version can do
+the same, and is told when each query is worth making. The rules make the same two queries.
 
 ## Score
 
@@ -53,7 +66,8 @@ abstain.
 {effort}
 
 A date means that live.py asked the model on that day and saved its replies. No request was sent
-to make this report. The time of the model includes the network.
+to make this report. The time of the model includes the network and differs from day to day, so
+only times of the same day can be compared.
 
 A query was not needed if the right answer cites nothing that only this query shows. These were
 not needed:
@@ -296,8 +310,8 @@ def same(rows):
                         [[method, fraction(count)] for method, count in counts.items()]))
     best = [method for method, count in counts.items() if count["right"] == count["planned"]]
     if len(best) > 1:
-        text += (f"\n\nRight on all of them: {' and '.join(best)}.\nThese cases cannot show which "
-                 "one is more accurate.")
+        text += (f"\n\nRight on all of them: {'; '.join(best)}.\nThese cases cannot show which one "
+                 "is more accurate.")
     return note + text
 
 
@@ -373,23 +387,48 @@ def duration(seconds):
     return "under 0.1" if seconds < 0.05 else f"{seconds:.1f}"
 
 
+def total(rows):
+    """Add up what the answers of one method took. The rows are those of the cases it ran."""
+    return {"queries": sum(int(row["queries"]) for row in rows),
+            "extra": sum(len(not_needed(row)) for row in rows),
+            "requests": sum(int(row["requests"]) for row in rows),
+            "dollars": sum(float(row["dollars"]) for row in rows)}
+
+
+def ran(rows):
+    """Return the rows of the cases that were run, by method."""
+    return {method: [row for row in rows if row["method"] == method and row["ran"]]
+            for method in tally(rows)}
+
+
 def effort(rows):
-    """Add up what the answers of each method took."""
+    """Show what the answers of each method took."""
     lines = []
-    for method in tally(rows):
-        ran = [row for row in rows if row["method"] == method and row["ran"]]
-        if not ran:
+    for method, mine in ran(rows).items():
+        if not mine:
             lines.append([method, *["-"] * 6, "not tested"])
             continue
-        total = {name: sum(float(row[name]) for row in ran)
-                 for name in ("queries", "requests", "dollars")}
-        seconds = [float(row["seconds"]) for row in ran]
-        lines.append([method, f"{total['queries']:.0f}",
-                      str(sum(len(not_needed(row)) for row in ran)), f"{total['requests']:.0f}",
-                      f"{total['dollars']:.4f}", duration(median(seconds)), duration(max(seconds)),
-                      ", ".join(sorted({row["ran"] for row in ran}))])
+        took, seconds = total(mine), [float(row["seconds"]) for row in mine]
+        lines.append([method, str(took["queries"]), str(took["extra"]), str(took["requests"]),
+                      f"{took['dollars']:.4f}", duration(median(seconds)), duration(max(seconds)),
+                      ", ".join(sorted({row["ran"] for row in mine}))])
     return table(["Method", "Queries", "Not needed", "Requests", "Dollars",
                   "Seconds per case, median", "Longest", "Answers from"], lines)
+
+
+def picture(rows):
+    """Draw the scores, the queries and the cost of all methods next to each other."""
+    methods, counts = [], tally(rows)
+    for method, mine in ran(rows).items():
+        took = total(mine)
+        methods.append({
+            "name": method, "about": ABOUT.get(method, "Another model"),
+            "planned": counts[method]["planned"],
+            "right": counts[method]["right"] if mine else None,
+            "needed": took["queries"] - took["extra"], "extra": took["extra"],
+            "dollars": took["dollars"]})
+    return draw(f"The same {methods[0]['planned']} development cases, answered by each method",
+                methods)
 
 
 def every_case(rows):
@@ -419,22 +458,24 @@ def missing(rows):
         or "Every method ran every planned case."
 
 
-def write_report(rows, version):
+def write_report(rows, version, picture):
     """Return the whole report. Every score in it is counted from these rows."""
     code = hashlib.sha256(Path(rules.__file__).read_bytes()).hexdigest()
-    return REPORT.format(version=version, code=code, score=score(rows), same=same(rows),
-                         kinds=kinds(rows), checks=checks(rows), effort=effort(rows),
-                         extra=extra(rows), words=words(), extras=EXPECTED["not needed"],
-                         worse=EXPECTED["worse"], change=change(rows), cases=every_case(rows),
-                         mistakes=mistakes(rows), missing=missing(rows))
+    return REPORT.format(version=version, code=code, picture=picture, score=score(rows),
+                         same=same(rows), kinds=kinds(rows), checks=checks(rows),
+                         effort=effort(rows), extra=extra(rows), words=words(),
+                         extras=EXPECTED["not needed"], worse=EXPECTED["worse"],
+                         change=change(rows), cases=every_case(rows), mistakes=mistakes(rows),
+                         missing=missing(rows))
 
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     cli.add_argument("--folder", type=Path, default=REPORTS,
-                     help="where to write development.csv and development.md")
+                     help="where to write development.csv, development.md and development.svg")
     args = cli.parse_args(argv)
-    table_file, report_file = (args.folder / f"development.{end}" for end in ("csv", "md"))
+    table_file, report_file, picture_file = (
+        args.folder / f"development.{end}" for end in ("csv", "md", "svg"))
     try:
         check_dataset()
         version, cases, key = load_cases()
@@ -445,13 +486,15 @@ def main(argv=None):
         args.folder.mkdir(parents=True, exist_ok=True)
         write_rows(table_file, make_rows(methods, key))
         rows = read_rows(table_file)  # Count what the table says, and nothing else.
-        report_file.write_text(write_report(rows, version), encoding="utf-8")
+        picture_file.write_text(picture(rows), encoding="utf-8")
+        report_file.write_text(write_report(rows, version, picture_file.name), encoding="utf-8")
     except (OSError, ValueError) as error:
         print(f"No report was written: {error}")
         return 1
     for method, counts in tally(rows).items():
         print(f"{method:<34} right {fraction(counts)}")
-    print(f"\nWritten in {args.folder.name}: {table_file.name} and {report_file.name}")
+    print(f"\nWritten in {args.folder.name}: {table_file.name}, {report_file.name} and "
+          f"{picture_file.name}")
     return 0
 
 

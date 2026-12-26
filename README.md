@@ -477,12 +477,13 @@ python3 -B -m unittest -v test_grade
 python3 -B report.py
 ```
 
-它不联网，也不花钱，会写好两个文件。
+它不联网，也不花钱，会写好三个文件。
 
 | 文件 | 内容 |
 | --- | --- |
 | [reports/development.csv](reports/development.csv) | 每种方法的每道题占一行，写明答案、三项检查、查了什么、用时和费用 |
 | [reports/development.md](reports/development.md) | 汇总报告，每个总数都从上面的表格里数出来 |
+| [reports/development.svg](reports/development.svg) | 对比图，由 [chart.py](chart.py) 从同一张表格画出来 |
 
 规则当场答题。模型的回答来自保存过的实测，报告会写明是哪一天问的。
 
@@ -517,7 +518,7 @@ python3 -B report.py
 python3 -B -m unittest -v test_report
 ```
 
-42 项测试覆盖报告用到的函数、分组、查询次数和费用的合计、没做过的题、重复提问和损坏的文件。最后一项重新生成报告，和保存的那份比较。
+43 项测试覆盖报告用到的函数、分组、查询次数和费用的合计、没做过的题、重复提问和损坏的文件。最后一项重新生成报告，和保存的那份比较。
 
 ## 第十五课 · 只改一处，再比较
 
@@ -549,11 +550,34 @@ python3 -B model.py D
 
 旧的说明和回答都保留着。一种说明有了回答以后就不能再改，想换说法就要另起一个名字，否则分不清哪个回答对应哪种说明。
 
+### 第三次实测 · 2026-12-26
+
+模型、设置和 16 道题都没有变，只是说明里多了两条条件。一共 30 次请求，花了 0.2807 美元。完整记录在 [results/d15-opus-reworded.jsonl](results/d15-opus-reworded.jsonl)。
+
+| | 旧说明 | 新说明 |
+| --- | --- | --- |
+| 答对 | 16/16 | 16/16 |
+| 查询次数 | 18 | 14 |
+| 多余的查询 | 4 | 0 |
+| 费用 | 0.3162 美元 | 0.2807 美元 |
+
+D、F、O、P 变好，其余 12 道没变，没有一道变差，和实测前写下的预测一致。
+
+![每种方法的答对数、查询次数和费用](reports/development.svg)
+
+能看出来的：在这 16 道题上，说清楚什么时候该查以后，多余的查询没有了，答案也没有变差。
+
+看不出来的：
+
+- 模型自己更会判断了。什么时候该查是你写在说明里的，它照着做。现在每道题它查的和你的规则完全一样，但规则不花钱。
+- 新说明让它变快。每题用时的中位数从 3.7 秒降到 2.3 秒，但没有少查的 12 道题里也有 11 道变快了。两次不是同一天问的。
+- 遇到新记录会怎样。新说明是看着这些题写的，每道题也只问了一次。
+
 ```sh
-python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests
+python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests test_chart
 ```
 
-13 项测试覆盖新的说明和比较的标准。
+20 项测试覆盖新的说明、比较的标准和对比图。
 
 ## 检查调查循环
 

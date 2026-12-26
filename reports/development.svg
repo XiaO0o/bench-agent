@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="906" height="294" viewBox="0 0 906 294" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>The same 16 development cases, answered by each method</title>
+<rect width="906" height="294" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="15" fill="#191919" text-anchor="start" font-weight="600">The same 16 development cases, answered by each method</text>
+<text x="220.0" y="60.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Right answers, of 16</text>
+<path fill="#257de0" d="M220.0 110.0h166.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-166.0z"/>
+<text x="397.0" y="124.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">16</text>
+<path fill="#257de0" d="M220.0 156.0h38.5q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-38.5z"/>
+<text x="269.5" y="170.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">4</text>
+<path fill="#257de0" d="M220.0 202.0h166.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-166.0z"/>
+<text x="397.0" y="216.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">16</text>
+<path fill="#257de0" d="M220.0 248.0h166.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-166.0z"/>
+<text x="397.0" y="262.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">16</text>
+<path d="M219.5 100V280" stroke="#c2c2c2"/>
+<text x="448.0" y="60.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Queries</text>
+<path fill="#257de0" d="M448.0 110.0h128.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-128.2z"/>
+<text x="587.2" y="124.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">14</text>
+<text x="455.0" y="170.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">0</text>
+<path fill="#257de0" d="M448.0 202.0h130.2q0.0 0 0.0 0.0v18.0q0 0.0 -0.0 0.0h-130.2z"/>
+<text x="513.1" y="215.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">14</text>
+<path fill="#f47230" d="M580.2 202.0h33.8q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-33.8z"/>
+<text x="598.1" y="215.5" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">4</text>
+<path fill="#257de0" d="M448.0 248.0h128.2q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-128.2z"/>
+<text x="587.2" y="262.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">14</text>
+<path d="M447.5 100V280" stroke="#c2c2c2"/>
+<rect x="448" y="71" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="463.0" y="80.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">needed</text>
+<rect x="518" y="71" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="533.0" y="80.0" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">not needed</text>
+<text x="676.0" y="60.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Cost in US dollars</text>
+<text x="683.0" y="124.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">0</text>
+<path fill="#257de0" d="M676.0 156.0h81.8q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-81.8z"/>
+<text x="768.8" y="170.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">0.16</text>
+<path fill="#257de0" d="M676.0 202.0h166.0q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-166.0z"/>
+<text x="853.0" y="216.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">0.32</text>
+<path fill="#257de0" d="M676.0 248.0h146.9q4.0 0 4.0 4.0v10.0q0 4.0 -4.0 4.0h-146.9z"/>
+<text x="833.9" y="262.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">0.28</text>
+<path d="M675.5 100V280" stroke="#c2c2c2"/>
+<text x="16.0" y="117.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">Rules written by hand</text>
+<text x="16.0" y="133.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">rules</text>
+<text x="16.0" y="163.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">Model, counts only</text>
+<text x="16.0" y="179.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">claude-opus-5-6, summary version</text>
+<text x="16.0" y="209.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">Model, can query</text>
+<text x="16.0" y="225.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">claude-opus-5-6, tools version</text>
+<text x="16.0" y="255.0" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">Model, told when to query</text>
+<text x="16.0" y="271.0" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">claude-opus-5-6, reworded version</text>
+</svg>

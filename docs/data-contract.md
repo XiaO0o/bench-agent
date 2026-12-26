@@ -518,7 +518,8 @@ each method and each planned case.
 | `ran` | `this run`, or the day on which the model was asked |
 
 [development.md](../reports/development.md) is counted from the rows of this file and from
-nothing else, so every total can be counted again.
+nothing else, so every total can be counted again. [chart.py](../chart.py) draws
+[development.svg](../reports/development.svg) from the same rows.
 
 - Every method has the same plan. A case that was not run keeps its row and stays in the total.
 - Methods are only compared on the cases that all of them ran. A method that never ran is left

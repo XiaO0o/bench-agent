@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from batch import run_case
 from dataset import load_cases
@@ -226,7 +227,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(set(score), {"rules", SUMMARY, TOOLS, REWORDED})
         self.assertIn(f"rules right 16/16 {SUMMARY} right 0/16, 2 abstained, 14 not run {TOOLS} "
                       f"right 2/16, 14 not run {REWORDED} right 0/16, 16 not run Written in "
-                      "reports: development.csv and development.md", text)
+                      "reports: development.csv, development.md and development.svg", text)
 
     def test_the_groups_and_the_checks_add_up(self):
         self.save("first.jsonl")
@@ -260,7 +261,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn(f"Left out here, because it never ran: {REWORDED}.\n\nOnly 2 of the 16 cases "
                       "were run by every method: A, B.", report)
         self.assertIn(f"| rules | 2/2 |\n| {SUMMARY} | 0/2, 2 abstained |\n| {TOOLS} | 2/2 |\n\n"
-                      f"Right on all of them: rules and {TOOLS}.\nThese cases cannot show which "
+                      f"Right on all of them: rules; {TOOLS}.\nThese cases cannot show which "
                       "one is more accurate.\n", report)
 
     def test_methods_with_different_scores_are_not_called_equal(self):
@@ -290,6 +291,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn(f"Left out here, because it never ran: {SUMMARY}; {TOOLS}; {REWORDED}.\n\n"
                       "No case was run by two methods or more, so there is nothing to compare.",
                       report)
+        picture = (self.folder / "development.svg").read_text(encoding="utf-8")
+        self.assertEqual(picture.count(">not tested<"), 3)
         self.assertIn(f"\n| {TOOLS} | - | - | - | - | - | - | not tested |\n", report)
         self.assertIn(f"\n- {TOOLS}: {', '.join(KEY)}\n", report)
 
@@ -447,11 +450,32 @@ class ReportTests(unittest.TestCase):
         (self.saved / "broken.jsonl").write_text(rules, encoding="utf-8")
         self.assertIn("is not a complete file of live.py", self.run_main()[1])
 
+    def test_the_picture_shows_the_numbers_of_the_report(self):
+        self.saved = RESULTS
+        report = self.run_main(VERSIONS["reworded"])[-1]
+        root = ElementTree.parse(self.folder / "development.svg").getroot()
+        words = [part.text for part in root.iter("{http://www.w3.org/2000/svg}text")]
+        score, effort = (self.lines_below(report, title) for title in ("Score", "What it took"))
+        shown = {heading: words[words.index(heading) + 1:][:7]
+                 for heading in ("Right answers, of 16", "Queries", "Cost in US dollars")}
+        self.assertEqual(shown["Right answers, of 16"][:4],
+                         [line[0].split("/")[0] for line in score.values()])
+        queries = []
+        for made, extra in (line[:2] for line in effort.values()):
+            queries += [str(int(made) - int(extra)), extra] if int(extra) else [made]
+        self.assertEqual(shown["Queries"][:len(queries)], queries)
+        self.assertEqual(shown["Cost in US dollars"][:4], [
+            f"{float(line[3]):.2f}" if float(line[3]) else "0" for line in effort.values()])
+        self.assertIn("](development.svg)\n", report)
+
     def test_the_stored_report_is_the_one_that_this_program_writes(self):
         """The time that the rules take differs from run to run, so it is left out here."""
         self.saved = RESULTS
         _, _, _, report = self.run_main(VERSIONS["reworded"])
         self.assertEqual((REPORTS / "development.md").read_text(encoding="utf-8"), report)
+        pictures = [(folder / "development.svg").read_text(encoding="utf-8")
+                    for folder in (REPORTS, self.folder)]
+        self.assertEqual(*pictures)
         stored, new = (read_rows(folder / "development.csv") for folder in (REPORTS, self.folder))
         for row in stored + new:
             row["seconds"] = "" if row["method"] == "rules" else row["seconds"]
