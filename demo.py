@@ -102,7 +102,7 @@ def main():
         log.append(f"===== {name}: {result} =====\n{output}")
         if result == "failed":
             reasons.append(f"\nWhat {name} printed before it failed:\n{output or 'nothing'}")
-    (OUT / "log.txt").write_text("\n".join(log), encoding="utf-8")
+    (OUT / "log.txt").write_text("\n".join(log), encoding="utf-8", newline="\n")
     if [result for _, result in results] != ["ok"] * len(steps):
         print(*reasons, f"Not everything worked. The log is {OUT.name}/log.txt", sep="\n")
         return 1

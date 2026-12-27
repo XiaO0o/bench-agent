@@ -23,7 +23,7 @@ jobs:
           - {os: ubuntu-latest, python: "3.12"}
           - {os: ubuntu-latest, python: "3.13"}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20  # Windows needs about 6, probably for the many small databases.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

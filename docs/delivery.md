@@ -22,12 +22,18 @@ On 2026-12-27, on one Mac:
 
 | Check | Result |
 | --- | --- |
-| Every command of the README, typed in a fresh copy without a network | All 7 work. The demo makes the same 6 report files as in `reports` |
-| All tests in 4 fresh copies: a folder with a Chinese name, Windows line endings, Python 3.12.16, and an export without Git | 487 tests in each, none failed. One of them is skipped, because it is about the time before the final evaluation |
+| Every command of the README, typed in a fresh copy without a network | All 8 work, one of them with a copy of `stm32-sensorbench` beside it. The demo makes the same 6 report files as in `reports` |
+| All tests in 4 fresh copies: a folder with a Chinese name, Windows line endings, Python 3.12.16, and an export without Git | 488 tests in each, none failed. One of them is skipped, because it is about the time before the final evaluation |
 | All 22 raw files read again by [recheck.py](../recheck.py), a second parser that was written from the protocol and shares no code with the first | The same 224,265 frames, 412 skipped numbers and 77 leftover bytes |
 
-After each push to GitHub, [a workflow](../.github/workflows/tests.yml) repeats the demo and all tests on
-Linux, Windows and macOS with Python 3.10 to 3.14. The page "Actions" of the repository shows the results.
+After each push to GitHub, [a workflow](../.github/workflows/tests.yml) repeats the demo and the tests on
+Linux with Python 3.10 to 3.14, and on Windows and macOS with 3.10 and 3.14. The page
+[Actions](https://github.com/XiaO0o/bench-agent/actions) shows the results.
+
+The first push showed a fault that no Mac could show. On Windows the demo was right, but 3 tests failed,
+because files that were written again had other line endings than the stored ones. The programs now say how
+a line ends. Only `batch.py`, `dataset.py` and `live.py` still leave it to the system, because they have not
+changed since the final evaluation was frozen.
 
 ## From a score to a byte
 

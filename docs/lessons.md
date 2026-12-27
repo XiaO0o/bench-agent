@@ -908,7 +908,16 @@ python3 -B -m unittest -v test_public
 
 首页说 Python 3.10 就能用。最后检查时才发现，有两个测试文件用了 3.11 才有的功能。这台电脑上是 3.12 和 3.14，怎么跑都不会报错。
 
-现在每次推送到 GitHub，[tests.yml](../.github/workflows/tests.yml) 会自动在 Linux、Windows 和 macOS 上，用 3.10 到 3.14 各跑一遍演示和全部测试。这种做法叫持续集成（Continuous Integration，CI）。
+现在每次推送到 GitHub，[tests.yml](../.github/workflows/tests.yml) 会自动在别的电脑上跑一遍演示和测试：Linux 上用 3.10 到 3.14，Windows 和 macOS 上用最旧的 3.10 和最新的 3.14。这种做法叫持续集成（Continuous Integration，CI）。
+
+第一次推送就发现了一个问题。9 组里通过 7 组，Windows 的 2 组各有 3 项失败。原因是换行：Mac 和 Linux 用一个字符表示换行，Windows 写文本文件时会换成两个。题目和报告的内容没有错，但逐个字节比较就不一样了。
+
+```python
+path.write_text(text, encoding="utf-8")                # 在 Windows 上，每个换行是两个字符
+path.write_text(text, encoding="utf-8", newline="\n")  # 在哪种系统上写出来都一样
+```
+
+现在写文件时都直接指定换行方式，`test_public.py` 会检查有没有漏掉。
 
 ## 检查调查循环
 

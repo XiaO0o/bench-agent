@@ -138,7 +138,7 @@ def main(argv=None):
     if args.output.exists() and args.output.read_text(encoding="utf-8") != text:
         print(f"Conflict: {args.output.name} holds different evidence. It was left unchanged.")
         return 1
-    args.output.write_text(text, encoding="utf-8")
+    args.output.write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 

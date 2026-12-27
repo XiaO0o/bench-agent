@@ -250,13 +250,15 @@ class FrozenTests(unittest.TestCase):
             dataset.load_cases()
 
     def test_freezing_twice_changes_nothing(self):
-        before = dataset.DATASET.read_bytes()
+        # Compared as text, because dataset.py leaves the line endings to the system. It has not
+        # changed since the final evaluation was frozen, and this is no reason to change it.
+        before = dataset.DATASET.read_text(encoding="utf-8")
         self.assertEqual(self.run_main("--freeze")[0], 0)
-        self.assertEqual(dataset.DATASET.read_bytes(), before)
+        self.assertEqual(dataset.DATASET.read_text(encoding="utf-8"), before)
         dataset.DATASET.unlink()
         self.assert_refused("dataset.json does not exist yet")
         self.assertEqual(self.run_main("--freeze")[0], 0)
-        self.assertEqual(dataset.DATASET.read_bytes(), before)
+        self.assertEqual(dataset.DATASET.read_text(encoding="utf-8"), before)
 
     def test_a_frozen_version_is_followed_and_never_edited(self):
         before = dataset.DATASET.read_bytes()

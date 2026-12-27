@@ -485,8 +485,9 @@ def main(argv=None):
         args.folder.mkdir(parents=True, exist_ok=True)
         write_rows(table_file, make_rows(methods, key))
         rows = read_rows(table_file)  # Count what the table says, and nothing else.
-        picture_file.write_text(picture(rows), encoding="utf-8")
-        report_file.write_text(write_report(rows, version, picture_file.name), encoding="utf-8")
+        picture_file.write_text(picture(rows), encoding="utf-8", newline="\n")
+        report_file.write_text(write_report(rows, version, picture_file.name), encoding="utf-8",
+                               newline="\n")
     except (OSError, ValueError) as error:
         print(f"No report was written: {error}")
         return 1

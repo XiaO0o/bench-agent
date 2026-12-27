@@ -1,5 +1,6 @@
 """Checks on what Git would publish: nothing private, links that work, a README that is true."""
 
+import ast
 import csv
 import io
 import json
@@ -62,6 +63,27 @@ class PublicTests(unittest.TestCase):
         found = {name: private_parts((HERE / name).read_bytes().decode("utf-8", errors="replace"))
                  for name in names}
         self.assertEqual({name: parts for name, parts in found.items() if parts}, {})
+
+
+def writes_text(call):
+    """Tell whether a call in a program writes a text file."""
+    name = getattr(call.func, "attr", getattr(call.func, "id", ""))
+    return name == "write_text" or name == "open" and any(
+        re.fullmatch("[wax]", str(getattr(word, "value", ""))) for word in call.args)
+
+
+class LineEndingTests(unittest.TestCase):
+    def test_files_have_the_same_line_endings_on_every_system(self):
+        """Windows ends a line with two characters, unless the program says how a line ends."""
+        silent = set()
+        for path in {*HERE.glob("*.py")} - {*HERE.glob("test_*.py")}:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and writes_text(node) and (
+                        "newline" not in {word.arg for word in node.keywords}):
+                    silent.add(path.name)
+        # These have not changed since the final evaluation was frozen. On Windows they write the
+        # same content with other line endings, which is no reason to change them.
+        self.assertEqual(silent, {"batch.py", "dataset.py", "live.py"})
 
 
 class LinkTests(unittest.TestCase):

@@ -220,7 +220,7 @@ def freeze(cases, methods):
     check_dataset()
     earlier, files = load_frozen(), hashes()
     FROZEN.write_text(json.dumps({"frozen": utc_now(), "files": files}, indent=1) + "\n",
-                      encoding="utf-8")
+                      encoding="utf-8", newline="\n")
     print(f"Frozen in {FROZEN.name}: {len(files)} files.")
     if earlier:
         print("Different from the freeze before:",
@@ -318,14 +318,14 @@ def write(folder, version, cases, key):
         folder / f"final.{end}" for end in ("csv", "svg", "md"))
     write_rows(table_file, make_rows(methods, key))
     rows = read_rows(table_file)
-    picture_file.write_text(picture(rows, "held-out"), encoding="utf-8")
+    picture_file.write_text(picture(rows, "held-out"), encoding="utf-8", newline="\n")
     report_file.write_text(REPORT.format(
         planned=len(cases), picture=picture_file.name, frozen=spoken(frozen["frozen"]),
         conditions=conditions(frozen), later=", ".join(changed(frozen["files"], hashes()))
         or "nothing", seconds=SECONDS, limit=LIMIT, score=score(rows), same=same(rows),
         beside=beside(rows), kinds=kinds(rows), checks=checks(rows), effort=effort(rows),
         extra=extra(rows), change=change(rows), cases=every_case(rows), mistakes=mistakes(rows),
-        missing=missing(rows)), encoding="utf-8")
+        missing=missing(rows)), encoding="utf-8", newline="\n")
     for method, counts in tally(rows).items():
         print(f"{method:<34} right {fraction(counts)}")
     print(f"\nWritten in {folder.name}: {table_file.name}, {report_file.name} and "

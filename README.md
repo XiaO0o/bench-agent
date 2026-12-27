@@ -7,6 +7,8 @@ that frame can be late, damaged or missing. Bench Agent finds out which, points 
 never names a cause that the recording cannot prove. Rules written by hand and a Claude model answer
 the same cases, and the same program grades them.
 
+[![tests](https://github.com/XiaO0o/bench-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/XiaO0o/bench-agent/actions/workflows/tests.yml)
+
 ![Right answers, queries and cost of each method on 8 held-out cases](reports/final.svg)
 
 On 8 cases that were held out until everything was frozen, the rules got 7 right. The model got all 8
@@ -100,8 +102,8 @@ case, where it comes from or the key.
 ## Versions
 
 - Checked by hand with Python 3.12.16 and 3.14.5 on macOS. After each push to GitHub,
-  [a workflow](.github/workflows/tests.yml) runs the demo and all tests on Linux, Windows and macOS with
-  Python 3.10 to 3.14.
+  [a workflow](.github/workflows/tests.yml) runs the demo and the tests on Linux with Python 3.10 to 3.14,
+  and on Windows and macOS with 3.10 and 3.14.
 - Only the standard library. [live.py](live.py) alone uses a network and needs `anthropic==2.25.0`. No
   command on this page starts it, because every request costs money.
 - The model is `claude-opus-5-6`. All its answers together cost 1.16 dollars.
@@ -111,7 +113,7 @@ case, where it comes from or the key.
 
 | To | Run or read |
 | --- | --- |
-| Run all tests, less than 10 seconds | `python3 -B -m unittest` |
+| Run all tests, about 10 seconds on a Mac and longer on Windows | `python3 -B -m unittest` |
 | Follow an answer about a real recording back to its byte, after the demo | `python3 -B diagnose.py D --db out/bench.db` |
 | See the case that the rules got wrong | `python3 -B diagnose.py W` |
 | See what the model answered | `python3 -B diagnose.py W --policy tools` |

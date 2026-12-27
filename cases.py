@@ -130,7 +130,7 @@ def main(argv=None):
     if output.exists() and output.read_text(encoding="utf-8") != text:
         print(f"Conflict: {output.name} holds different cases. It was left unchanged.")
         return 1
-    output.write_text(text, encoding="utf-8")
+    output.write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 

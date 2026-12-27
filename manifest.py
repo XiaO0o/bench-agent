@@ -165,7 +165,7 @@ def main(argv=None):
     if args.output.exists() and args.output.read_text(encoding="utf-8") != text:
         print(f"\nConflict: {args.output.name} describes different files. It was left unchanged.")
         return 1
-    args.output.write_text(text, encoding="utf-8")
+    args.output.write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 
