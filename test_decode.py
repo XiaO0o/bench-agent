@@ -157,12 +157,14 @@ class ArchiveTests(unittest.TestCase):
         (self.root / "summary.json").write_text(json.dumps({
             "source": {"kind": "serial"}, "protocol": "UART v1", "run_id": "test", "complete": True,
             "counts": {"raw_bytes": 145, "frames": 3, "bad_header": 0, "bad_crc": 0,
-                       "incomplete": 1, "eligible": 1, "excluded": 1, "missing_seq": 1}}))
+                       "incomplete": 1, "eligible": 1, "excluded": 1, "missing_seq": 1}}),
+                                               encoding="utf-8")
         self.manifest = self.root / "manifest.csv"
         self.manifest.write_text(to_csv([
             {"run_key": "day7/test", "source_group": "day7/test", "split": "development",
              "role": role} | register_file(self.root, path, None)
-            for role, path in (("summary", "summary.json"), ("raw", "raw.bin"))]))
+            for role, path in (("summary", "summary.json"), ("raw", "raw.bin"))]),
+                                 encoding="utf-8")
 
     def command(self):
         with redirect_stdout(io.StringIO()) as output:
@@ -191,11 +193,11 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.evidence.read_bytes(), before)
 
     def test_different_evidence_is_never_overwritten(self):
-        self.evidence.write_text("{}")
+        self.evidence.write_text("{}", encoding="utf-8")
         code, output = self.command()
         self.assertEqual(code, 1)
         self.assertIn("Conflict", output)
-        self.assertEqual(self.evidence.read_text(), "{}")
+        self.assertEqual(self.evidence.read_text(encoding="utf-8"), "{}")
 
     def test_a_changed_or_missing_raw_file_is_refused(self):
         self.raw.write_bytes(b"changed")

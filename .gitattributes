@@ -1,4 +1,8 @@
-# Keep these byte for byte, so their hashes hold on every system.
+# Git for Windows changes line endings by default. That would change the hashes of the cases,
+# so every text file keeps the same line endings on every system.
+* text=auto eol=lf
+
+# Keep these byte for byte.
 samples/** -text
 sensorbench/** -text
 

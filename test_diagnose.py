@@ -326,8 +326,8 @@ class DiagnoseTests(unittest.TestCase):
 
     def test_nothing_that_could_use_a_network_is_loaded(self):
         code = "import sys, diagnose; print({'live', 'anthropic'} & set(sys.modules))"
-        done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True,
-                              cwd=Path(__file__).parent)
+        done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True,
+                              encoding="utf-8", cwd=Path(__file__).parent)
         self.assertEqual(done.stdout, "set()\n", done.stderr)
 
 

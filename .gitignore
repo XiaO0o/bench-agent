@@ -12,3 +12,6 @@ private/
 
 # Built from the manifest, the samples and the decoded evidence.
 *.db
+
+# Built by demo.py.
+out/

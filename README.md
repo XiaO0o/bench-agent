@@ -316,7 +316,7 @@ python3 -B model.py A
 **再去问模型。** 这一步会联网，并从你的账户扣费，所以单独放在 [live.py](live.py)。先装好官方程序包，再登录。
 
 ```sh
-python3 -m venv .venv && .venv/bin/python -m pip install anthropic
+python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-live.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 .venv/bin/python -B live.py A B --spend 1 --save results/my-run.jsonl
 ```
@@ -578,6 +578,73 @@ python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests test_
 ```
 
 20 项测试覆盖新的说明、比较的标准和对比图。
+
+## 第十六课 · 一条命令跑完全部
+
+前面每一步都有自己的命令。别人来验收时，不该先记住一串命令，再自己判断是哪一步出了问题。这一课把它们接成一条，不需要开发板、网络或密钥。
+
+```sh
+python3 -B demo.py
+```
+
+它依次做七件事。新文件都写进 `out/`，已经存好的报告不会改动。
+
+| 步骤 | 做什么 |
+| --- | --- |
+| database | 用清单和采集记录新建一个数据库 |
+| cases | 重建 24 道题，核对是不是封存的那一版 |
+| record D | 诊断一份真机记录，写出证据在原始文件里的位置 |
+| rules | 让规则回答 16 道开发题 |
+| scores | 逐题打分 |
+| report | 写逐题表格、汇总报告和对比图 |
+| compare | 核对新报告和存好的报告是否一致 |
+
+全部成功时，屏幕上每一步只有一行：
+
+```text
+ok       database  rows: runs 23, artifacts 110, counts 489, sequence 125, errors 5, import_log 23
+ok       cases     The files are the ones frozen as version 1.
+ok       record D  Place byte 39744: 1 byte, incomplete (raw: byte 39744)
+ok       rules     16 of 16 answers agree with the key. Failed runs: 0. Queries: 14.
+ok       scores    16 of 16 planned cases are right.
+ok       report    Written in out: development.csv, development.md and development.svg
+ok       compare   The report and the picture are the same as in reports.
+```
+
+**有一步失败，就要停下。** 有几步要用前面的结果：诊断要用新建的数据库，打分要用规则的答案，核对要用新写的报告。硬着头皮往下跑，结果还会骗人。试过故意改掉一份采集摘要，再让后面的步骤照样跑：建数据库失败了，屏幕上仍然会出现 `16 of 16 planned cases are right`。
+
+没有运行的步骤也要列出来，写成 `not run`，这样谁都不会以为它通过了。失败的那一步会把它显示过的内容全部列在下面，方便找原因。每一步的完整输出都在 `out/log.txt`。
+
+### 写出 `run_steps()`
+
+打开 [demo.py](demo.py)，写出 `run_steps()`。它拿到一串步骤，每个步骤有一个名字和一个函数。
+
+1. 按顺序运行。函数返回 0 就是成功，记作 `ok`。
+2. 返回别的值，或者抛出异常，都是失败，记作 `failed`。`SystemExit` 也要接住，它不属于 `Exception`。
+3. 失败以后，后面的步骤都不运行，记作 `not run`。
+
+```sh
+python3 -B -m unittest test_demo.RunStepsTests
+```
+
+### 换一台电脑还能跑吗
+
+自己的电脑上全部通过，不代表别人也能跑。下面每一种都用新拷贝的文件夹，在断网时跑过全部测试和主要命令。
+
+| 环境 | 结果 |
+| --- | --- |
+| Python 3.12 和 3.14 | 通过 |
+| 文件夹名带空格和中文 | 通过 |
+| Git 按 Windows 的习惯改换行符 | 原来核对题目会失败，因为文件变了，校验值就对不上。现在 [.gitattributes](.gitattributes) 规定所有系统用同一种换行符 |
+| Python 3.9，Mac 命令行工具自带的就是这一版 | 太旧，不能用。原来只有一串看不懂的报错，现在会直接说明需要 3.10 或更新的版本 |
+
+还没有在真正的 Windows 或 Linux 电脑上跑过。
+
+```sh
+python3 -B -m unittest -v test_demo
+```
+
+16 项测试覆盖步骤的顺序和失败处理、整条命令的结果，以及上面两处修复。
 
 ## 检查调查循环
 

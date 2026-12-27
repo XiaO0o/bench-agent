@@ -551,7 +551,8 @@ reworded version was asked.
 ## Dataset version
 
 [dataset.json](../dataset.json) freezes version 1. It has the hashes of the manifest and the
-decoded evidence, and one row for each of the 24 cases.
+decoded evidence, and one row for each of the 24 cases. The hashes of these two files cover every
+byte, so `.gitattributes` gives text files the same line endings on every system.
 
 | Field | Meaning |
 |---|---|
