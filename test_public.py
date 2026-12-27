@@ -1,11 +1,24 @@
-"""Checks that nothing private is in the files that Git would publish."""
+"""Checks on what Git would publish: nothing private, links that work, a README that is true."""
 
+import csv
+import io
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
+
+import cases
+import demo
+import diagnose
+import held_out
 
 HERE = Path(__file__).parent
 PRIVATE = {
@@ -14,7 +27,8 @@ PRIVATE = {
     "the home folder of a person": r"/(Users|home)/\w|\w:\\Users\\\w",
 }
 # The recordings themselves, local notes and drafts, and everything that a program builds.
-STAY_HERE = r"\.(bin|csv\.gz|db|pem|key)$|(^|/)(\.env|CLAUDE\.md|private/|out/|\.venv/)"
+STAY_HERE = (r"\.(bin|csv\.gz|db|pem|key)$"
+             r"|(^|/)(\.env|CLAUDE\.md|Claude-Start\.txt|private/|out/|\.venv/)")
 
 
 def private_parts(text):
@@ -47,6 +61,139 @@ class PublicTests(unittest.TestCase):
         found = {name: private_parts((HERE / name).read_bytes().decode("utf-8", errors="replace"))
                  for name in names}
         self.assertEqual({name: parts for name, parts in found.items() if parts}, {})
+
+
+class LinkTests(unittest.TestCase):
+    def test_every_link_leads_to_something_that_is_published(self):
+        documents = [HERE / "README.md", HERE / "samples" / "README.md",
+                     *(HERE / "docs").glob("*.md"), *(HERE / "reports").glob("*.md")]
+        broken, checked = [], 0
+        for document in documents:
+            for link in re.findall(r"\]\(([^)\s]+)\)", document.read_text(encoding="utf-8")):
+                if link.startswith("https://"):
+                    continue
+                checked += 1
+                name, _, part = link.partition("#")
+                target = (document.parent / name).resolve() if name else document
+                works = target.exists() and target.is_relative_to(HERE.resolve()) and not (
+                    re.search(STAY_HERE, target.relative_to(HERE.resolve()).as_posix()))
+                if works and part:
+                    works = part in {
+                        re.sub(r"[^\w -]", "", line.lstrip("# ").lower()).replace(" ", "-")
+                        for line in target.read_text(encoding="utf-8").splitlines()
+                        if line.startswith("#")}
+                if not works:
+                    broken.append(f"{document.name}: {link}")
+        self.assertEqual(broken, [])
+        self.assertGreater(checked, 50)
+
+
+class ReadmeTests(unittest.TestCase):
+    """People believe a README without running anything, so all that it shows has to be true."""
+
+    def setUp(self):
+        self.text = (HERE / "README.md").read_text(encoding="utf-8")
+
+    def printed(self, program, *args):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(program(*args), 0)
+        return output.getvalue()
+
+    def test_it_shows_what_the_programs_print(self):
+        scores, example, answer = re.findall(r"```text\n(.*?)```", self.text, re.S)
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(demo, "OUT", Path(folder) / "out"):
+                self.assertIn(scores, self.printed(demo.main))
+        self.assertIn(answer, self.printed(diagnose.main, ["A"]))
+        seen = json.loads(cases.CASES.read_text(encoding="utf-8"))
+        self.assertEqual(seen["A"]["summary"], seen["B"]["summary"])
+        for row in example.splitlines()[1:]:
+            _, name, *numbers = row.split()
+            self.assertEqual([int(number) for number in numbers],
+                             [number for part in seen[name]["sequence"]
+                              for number in range(part["first"], part["last"] + 1)])
+
+    def test_its_numbers_come_from_the_data(self):
+        def rows(name):
+            with (HERE / name).open(encoding="utf-8", newline="") as file:
+                return list(csv.DictReader(file))
+
+        def right(kind):
+            found = [row["outcome"] == "right" for row in rows("reports/final.csv")
+                     if (row["method"], row["kind"]) == ("rules", kind)]
+            return f"{sum(found)} of {len(found)} right"
+
+        captures = {row["run_key"]: row["source_group"] for row in rows("manifest.csv")}
+        decoded = json.loads((HERE / "evidence.json").read_text(encoding="utf-8")).values()
+        made_up = [*cases.MADE_UP.values(), *held_out.MADE_UP.values()]
+        dollars = sum(float(row["dollars"]) for name in ("development", "final")
+                      for row in rows(f"reports/{name}.csv"))
+        for words in (
+                f"| {len(captures)}, in {len(set(captures.values()))} boots of one B-U585I-IOT02A "
+                f"| {len(made_up)}, from {len({name for name, _ in made_up})} templates |",
+                f"| Cases to develop with | {len(cases.RECORDED)} | {len(cases.MADE_UP)} |",
+                f"| Held-out cases | {len(held_out.RECORDED)} | {len(held_out.MADE_UP)} |",
+                f"{sum(run['counts']['missing_seq'] for run in decoded)} skipped numbers",
+                f"| Rules on the held-out cases | {right('recorded')} | {right('made up')} |",
+                f"All its answers together cost {dollars:.2f} dollars."):
+            with self.subTest(words):
+                self.assertIn(words, self.text)
+        # "The real recordings contain no late, repeated or damaged frame."
+        self.assertEqual({part["event"].split(":")[0] for run in decoded
+                          for part in run["sequence"]}, {"start", "gap"})
+        self.assertEqual({error["reason"] for run in decoded for error in run["errors"]},
+                         {"incomplete", "no_header"})
+
+    def test_the_programs_that_it_names_exist(self):
+        programs = re.findall(r"python3 -B (\S+\.py)", self.text)
+        self.assertGreater(len(programs), 5)
+        for program in programs:
+            self.assertTrue((HERE / program).is_file(), program)
+
+
+class FreshCopyTests(unittest.TestCase):
+    """What the documents tell others to type has to work without anything from this computer."""
+
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.copy = Path(folder.name) / "copy"
+        shutil.copytree(HERE, cls.copy, ignore=shutil.ignore_patterns(
+            ".*", "*.db", "__pycache__", "out", "private", "CLAUDE.md", "Claude-Start.txt"))
+
+    def type_in(self, *words, **more):
+        return subprocess.run([sys.executable, "-B", *words], cwd=self.copy, encoding="utf-8",
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **more)
+
+    def test_every_command_in_the_readme_works(self):
+        text = (self.copy / "README.md").read_text(encoding="utf-8")
+        commands = list(dict.fromkeys(re.findall(r"python3 -B ([^`\n]+)", text)))
+        self.assertIn("-m unittest", commands)
+        for command in commands:
+            if command != "-m unittest":  # It would start this test again.
+                done = self.type_in(*command.split(), input="")
+                self.assertEqual(done.returncode, 0, f"{command}\n{done.stdout}")
+
+    @unittest.skipUnless(shutil.which("bash"), "one command of the tour needs bash")
+    def test_every_command_of_the_tour_shows_what_is_said(self):
+        text = (self.copy / "docs" / "demo-script.md").read_text(encoding="utf-8")
+        self.assertIn("`python3 -B database.py import` once before", text)
+        self.assertEqual(self.type_in("database.py", "import").returncode, 0)
+        for command, words in zip(re.findall(r"```sh\n(.*?)\n```", text, re.S), (
+                ["what do its bytes prove"],
+                ["arrival 5              number 44", "arrival 5              number 43", "  late:",
+                 "  missing:"],
+                ["Recorder  finished normally", "no_bytes: Nothing was received"],
+                ["rules                              right 7/8", "right 2/8, 6 abst", "right 8/8"],
+                ["byte 336         48 bytes", "byte 384         48 bytes", "  damaged:"],
+                ["only 8 new cases", "This was no blind test"]), strict=True):
+            typed = command.replace("python3 ", f"{shlex.quote(sys.executable)} ")
+            shown = subprocess.run(["bash", "-c", typed], cwd=self.copy, encoding="utf-8",
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+            for part in words:
+                self.assertIn(part, shown, command)
+            self.assertLessEqual(max(map(len, shown.expandtabs().split("\n"))), 150, command)
 
 
 if __name__ == "__main__":

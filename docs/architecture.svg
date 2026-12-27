@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="906" height="558" viewBox="0 0 906 558" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>How a recording becomes a graded answer</title>
+<style>
+  .band { fill: #f3f5f8 }
+  .box { fill: #ffffff; stroke: #b4bac2 }
+  .real { stroke: #257de0; stroke-width: 2 }
+  .invented { stroke-dasharray: 5 4 }
+  .layer { font-size: 13px; font-weight: 600; fill: #191919 }
+  .name { font-size: 14px; font-weight: 600; fill: #191919 }
+  .words { font-size: 12.5px; fill: #333333 }
+  .file { font-size: 12px; fill: #666666 }
+  .arrow { stroke: #555555; stroke-width: 1.5; fill: none; marker-end: url(#head) }
+  .both { marker-start: url(#head) }
+</style>
+<defs>
+  <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0 0L10 5L0 10z" fill="#555555"/>
+  </marker>
+</defs>
+<rect width="906" height="558" fill="#ffffff"/>
+
+<rect class="band" x="8" y="8" width="890" height="116" rx="8"/>
+<rect class="band" x="8" y="150" width="890" height="116" rx="8"/>
+<rect class="band" x="8" y="292" width="890" height="116" rx="8"/>
+<rect class="band" x="8" y="434" width="890" height="116" rx="8"/>
+<text class="layer" x="20" y="71">Recordings</text>
+<text class="layer" x="20" y="213">Data platform</text>
+<text class="layer" x="20" y="355">Bench agent</text>
+<text class="layer" x="20" y="497">Evaluation</text>
+
+<g transform="translate(120 20)">
+  <rect class="box real" width="502" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Recorded from the real board</text>
+  <text class="words" x="14" y="44">23 UART recordings of one STM32U5 board and its motion sensor, from 9 boots.</text>
+  <text class="words" x="14" y="60">One overload test skips 412 numbers on purpose.</text>
+  <text class="file" x="14" y="81">stm32-sensorbench, a separate project that is only read here</text>
+</g>
+<g transform="translate(656 20)">
+  <rect class="box invented" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Made up</text>
+  <text class="words" x="14" y="44">15 byte streams with known</text>
+  <text class="words" x="14" y="60">faults, built frame by frame</text>
+  <text class="file" x="14" y="81">synthetic.py</text>
+</g>
+
+<g transform="translate(120 162)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Decode</text>
+  <text class="words" x="14" y="44">Order of arrival, and the bytes</text>
+  <text class="words" x="14" y="60">that belong to no frame</text>
+  <text class="file" x="14" y="81">decode.py</text>
+</g>
+<g transform="translate(388 162)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Check and store</text>
+  <text class="words" x="14" y="44">Sizes, hashes and counts must</text>
+  <text class="words" x="14" y="60">agree before SQLite takes them</text>
+  <text class="file" x="14" y="81">importer.py, database.py</text>
+</g>
+<g transform="translate(656 162)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">24 cases</text>
+  <text class="words" x="14" y="44">Question, counts and evidence,</text>
+  <text class="words" x="14" y="60">without a name or a source</text>
+  <text class="file" x="14" y="81">cases.py, dataset.py</text>
+</g>
+
+<g transform="translate(120 304)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Who decides</text>
+  <text class="words" x="14" y="44">The rules, a model or a person</text>
+  <text class="words" x="14" y="60">pick the next step, or answer</text>
+  <text class="file" x="14" y="81">rules.py, model.py, lab.py</text>
+</g>
+<g transform="translate(388 304)">
+  <rect class="box" width="502" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Investigate one case</text>
+  <text class="words" x="14" y="44">Show the question and the counts. Look up the order of arrival or the errors</text>
+  <text class="words" x="14" y="60">on request, each once. Stop after 3 decisions or at the first invalid one.</text>
+  <text class="file" x="14" y="81">agent.py</text>
+</g>
+
+<g transform="translate(120 446)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Answer key</text>
+  <text class="words" x="14" y="44">Findings and where to see them.</text>
+  <text class="words" x="14" y="60">No rule or model gets it</text>
+  <text class="file" x="14" y="81">answers.py</text>
+</g>
+<g transform="translate(388 446)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Grade</text>
+  <text class="words" x="14" y="44">Findings right, evidence right,</text>
+  <text class="words" x="14" y="60">and no cause named</text>
+  <text class="file" x="14" y="81">grade.py</text>
+</g>
+<g transform="translate(656 446)">
+  <rect class="box" width="234" height="92" rx="6"/>
+  <text class="name" x="14" y="25">Report</text>
+  <text class="words" x="14" y="44">A row for each case and method,</text>
+  <text class="words" x="14" y="60">then the totals</text>
+  <text class="file" x="14" y="81">report.py, final.py</text>
+</g>
+
+<path class="arrow" d="M237 113V161"/>
+<path class="arrow" d="M773 113V161"/>
+<text class="file" x="783" y="141">same decoder</text>
+<path class="arrow" d="M355 208H387"/>
+<path class="arrow" d="M623 208H655"/>
+<path class="arrow" d="M773 255V303"/>
+<path class="arrow both" d="M355 350H387"/>
+<path class="arrow" d="M505 397V445"/>
+<text class="file" x="515" y="425">answer</text>
+<path class="arrow" d="M355 492H387"/>
+<path class="arrow" d="M623 492H655"/>
+</svg>
