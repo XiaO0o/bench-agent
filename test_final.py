@@ -98,11 +98,13 @@ class FinalTests(unittest.TestCase):
         self.reports.mkdir()
         (self.reports / "development.csv").write_bytes(
             (HERE / "reports" / "development.csv").read_bytes())
-        for name, value in (("FINAL", self.answers), ("FROZEN", self.frozen),
-                            ("REPORTS", self.reports)):
-            self.enterContext(patch.object(final, name, value))
-        self.enterContext(patch.object(final, "load_cases", lambda side: (VERSION, SEEN, KEY)))
-        self.enterContext(patch.dict(final.EXPECTED, GUESS))
+        for change in (patch.object(final, "FINAL", self.answers),
+                       patch.object(final, "FROZEN", self.frozen),
+                       patch.object(final, "REPORTS", self.reports),
+                       patch.object(final, "load_cases", lambda side: (VERSION, SEEN, KEY)),
+                       patch.dict(final.EXPECTED, GUESS)):
+            change.start()
+            self.addCleanup(change.stop)
 
     def run_main(self, *argv, send=None):
         """Return the exit code and the screen. Without send there is no model to ask."""

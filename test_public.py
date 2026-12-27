@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import cases
+import database
 import demo
 import diagnose
 import held_out
@@ -151,6 +152,34 @@ class ReadmeTests(unittest.TestCase):
             self.assertTrue((HERE / program).is_file(), program)
 
 
+class DeliveryTests(unittest.TestCase):
+    def test_the_way_from_a_score_to_a_byte_is_true(self):
+        text = (HERE / "docs" / "delivery.md").read_text(encoding="utf-8")
+        with (HERE / "reports" / "final.csv").open(encoding="utf-8", newline="") as file:
+            row, = (row for row in csv.DictReader(file)
+                    if (row["method"], row["case"]) == ("rules", "R"))
+        missing = [*range(1036, 1040), *range(1044, 1048)]
+        self.assertEqual((row["outcome"], row["answer"]), (
+            "right", "missing: " + ", ".join(f"number {number}" for number in missing)))
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
+            db = str(Path(folder) / "bench.db")
+            self.assertEqual(database.main(["--db", db, "import"]), 0)
+            self.assertEqual(diagnose.main(["R", "--db", db]), 0)
+        reason, = re.findall(r"Number 1036 is\s+`(.*?)`", text, re.S)
+        self.assertIn(f"number 1036: {' '.join(reason.split())}", output.getvalue())
+
+        found = json.loads((HERE / "evidence.json").read_text(encoding="utf-8"))["day8/stress-b"]
+        shown = re.findall(r"^byte (\d+)   ([0-9A-F ]+)   number (\d+)$", text, re.M)
+        self.assertEqual(len(shown), 2)
+        for offset, start, number in shown:
+            start = bytes.fromhex(start)
+            self.assertEqual(int.from_bytes(start[10:14], "little"), int(number))
+            self.assertIn((int(offset), int.from_bytes(start[6:10], "little"), int(number)), [
+                (part["offset"] + 48 * step, part["boot_id"], part["first_seq"] + step)
+                for part in found["sequence"][:2]
+                for step in range(part["last_seq"] - part["first_seq"] + 1)])
+
+
 class FreshCopyTests(unittest.TestCase):
     """What the documents tell others to type has to work without anything from this computer."""
 
@@ -163,19 +192,22 @@ class FreshCopyTests(unittest.TestCase):
             ".*", "*.db", "__pycache__", "out", "private", "CLAUDE.md", "Claude-Start.txt"))
 
     def type_in(self, *words, **more):
+        # Windows shows every letter in a window, but not if the output goes to another program.
         return subprocess.run([sys.executable, "-B", *words], cwd=self.copy, encoding="utf-8",
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **more)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              env=os.environ | {"PYTHONUTF8": "1"}, **more)
 
-    def test_every_command_in_the_readme_works(self):
-        text = (self.copy / "README.md").read_text(encoding="utf-8")
+    def test_every_command_in_the_readme_and_the_delivery_page_works(self):
+        text = "".join((self.copy / name).read_text(encoding="utf-8")
+                       for name in ("README.md", "docs/delivery.md"))
         commands = list(dict.fromkeys(re.findall(r"python3 -B ([^`\n]+)", text)))
-        self.assertIn("-m unittest", commands)
+        self.assertLessEqual({"-m unittest", "diagnose.py R --db out/bench.db"}, set(commands))
         for command in commands:
             if command != "-m unittest":  # It would start this test again.
                 done = self.type_in(*command.split(), input="")
                 self.assertEqual(done.returncode, 0, f"{command}\n{done.stdout}")
 
-    @unittest.skipUnless(shutil.which("bash"), "one command of the tour needs bash")
+    @unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "one command needs bash")
     def test_every_command_of_the_tour_shows_what_is_said(self):
         text = (self.copy / "docs" / "demo-script.md").read_text(encoding="utf-8")
         self.assertIn("`python3 -B database.py import` once before", text)

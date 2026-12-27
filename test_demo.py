@@ -73,7 +73,9 @@ class DemoTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.out = Path(folder.name) / "out"
-        self.enterContext(patch.object(demo, "OUT", self.out))
+        elsewhere = patch.object(demo, "OUT", self.out)
+        elsewhere.start()
+        self.addCleanup(elsewhere.stop)
 
     def run_demo(self, steps=None):
         """Run the command. steps replaces the real programs. Return the code and the lines."""
@@ -89,7 +91,7 @@ class DemoTests(unittest.TestCase):
         stored = {file.name: file.read_bytes() for file in demo.report.REPORTS.iterdir()}
         self.out.mkdir()
         for name in demo.MADE:  # A file of an earlier run must neither stay nor stop this one.
-            (self.out / name).write_text("old")
+            (self.out / name).write_text("old", encoding="utf-8")
         code, lines = self.run_demo()
         self.assertEqual(code, 0, lines)
         self.assertEqual([line.split("  ")[0] for line in lines[:8]], ["ok"] * 8, lines)
@@ -166,7 +168,7 @@ class DemoTests(unittest.TestCase):
                 (self.out / name).write_text(text, encoding="utf-8")
 
     def test_a_folder_that_cannot_be_used_is_explained(self):
-        self.out.write_text("a file, not a folder")
+        self.out.write_text("a file, not a folder", encoding="utf-8")
         code, lines = self.run_demo()
         self.assertEqual((code, len(lines)), (1, 1))
         self.assertIn("Nothing was run", lines[0])

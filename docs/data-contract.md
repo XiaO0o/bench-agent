@@ -1,6 +1,6 @@
 # Data contract
 
-Draft, December 25, 2026. It covers runs, counts, files, evidence, diagnosis cases, grades,
+Version 1.0, December 27, 2026. It covers runs, counts, files, evidence, diagnosis cases, grades,
 the comparison of methods, what a model is sent and how a report leads back to its sources.
 [manifest.py](../manifest.py) registers the files of all 23 captures and
 [decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
@@ -152,6 +152,9 @@ overload run both contain only a header line.
 [evidence.json](../evidence.json). Later steps need neither the raw files nor SensorBench,
 which matters because raw files stay out of this repository. The decoder in
 [sensorbench/](../sensorbench/__init__.py) is an unchanged copy, checked by its hash.
+[recheck.py](../recheck.py) reads the raw files a second time, with a parser of its own that was
+written from the protocol. It compares everything except the labels `event` and `reason`, which
+are words of the decoder.
 
 The table `sequence` has one row for each segment. A segment is a stretch of consecutive
 numbers from one board boot, in the order they arrived.
@@ -237,6 +240,9 @@ The last four are checks. A clean capture has 0 in each of them. The recorder of
 and 8 has error counts of its own, but they can miss damage. With 100 bytes of
 noise between two frames, or with one repeated frame, `missing_seq` and all of its error
 counts stay 0. `unparsed_bytes` catches the noise and `excluded` catches the repeat.
+
+An interval counts only between two frames that each continue the highest number so far. A late
+or repeated frame has none, and neither has the frame after it.
 
 `complete` is not passed to the rule. It says that the recorder finished normally, which
 proves nothing about the data. The report only mentions it in words.
@@ -429,7 +435,9 @@ prints the origins.
 | Q to T | Held out | 4 captures, one of them cut to its first 12 frames | 4 board boots |
 | U to X | Held out | 4 streams built byte by byte | 4 templates |
 
-Each of the 9 board boots supplies exactly one case. The development captures show no gap,
+Each of the 9 board boots supplies exactly one case. Eight boots name themselves in their frames.
+The ninth is the first Day 7 capture, which received nothing. Another firmware image was written
+before the next capture, and that restarts the board. The development captures show no gap,
 repeat, damaged frame or restart, so cases with these faults are made up. They pass through the
 same decoder as a recording.
 

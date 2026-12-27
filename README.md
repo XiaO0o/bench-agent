@@ -17,7 +17,7 @@ that the evidence was not enough. A difference of one case does not show which m
 ## Run it
 
 You need Python 3.10 or newer. There is nothing to install, and no board, network or key is needed.
-Run this in the folder of this file.
+Run this in the folder of this file. On Windows the command can be `python` instead of `python3`.
 
 ```sh
 python3 -B demo.py
@@ -74,7 +74,8 @@ The recordings come from my earlier project, [stm32-sensorbench](https://github.
 The real recordings contain no late, repeated or damaged frame, so only made-up cases test these. Made-up
 cases show whether a method reads a pattern correctly, not how often it happens on a real line. The raw
 serial files are not in this repository. [evidence.json](evidence.json) holds what was decoded from
-them, and [manifest.csv](manifest.csv) their hashes.
+them, and [manifest.csv](manifest.csv) their hashes. A second parser that shares no code with the first,
+[recheck.py](recheck.py), found the same in all 22 of them.
 
 ## How it works
 
@@ -96,7 +97,9 @@ case, where it comes from or the key.
 
 ## Versions
 
-- Tested with Python 3.12.16 and 3.14.5 on macOS. Not tested on Windows or Linux.
+- Checked by hand with Python 3.12.16 and 3.14.5 on macOS. After each push to GitHub,
+  [a workflow](.github/workflows/tests.yml) runs the demo and all tests on Linux, Windows and macOS with
+  Python 3.10 to 3.14.
 - Only the standard library. [live.py](live.py) alone uses a network and needs `anthropic==2.25.0`. No
   command on this page starts it, because every request costs money.
 - The model is `claude-opus-5-6`. All its answers together cost 1.16 dollars.
@@ -106,12 +109,13 @@ case, where it comes from or the key.
 
 | To | Run or read |
 | --- | --- |
-| Run all tests, about 5 seconds | `python3 -B -m unittest` |
+| Run all tests, less than 10 seconds | `python3 -B -m unittest` |
 | Follow an answer about a real recording back to its byte, after the demo | `python3 -B diagnose.py D --db out/bench.db` |
 | See the case that the rules got wrong | `python3 -B diagnose.py W` |
 | See what the model answered | `python3 -B diagnose.py W --policy tools` |
 | Decide yourself, with prompts in Chinese | `python3 -B diagnose.py A --policy manual` |
 | Compare the methods on the 16 development cases | [reports/development.md](reports/development.md) |
 | Look up what a field means | [docs/data-contract.md](docs/data-contract.md) |
+| See what version 1.0 contains and how it was checked | [docs/delivery.md](docs/delivery.md) |
 | Show the project in 90 seconds | [docs/demo-script.md](docs/demo-script.md) |
 | Follow the project day by day, in Chinese | [docs/lessons.md](docs/lessons.md), [docs/progress.md](docs/progress.md) |
