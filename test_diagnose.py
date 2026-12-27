@@ -13,12 +13,13 @@ from unittest.mock import patch
 
 import database
 from answers import load_answers
-from dataset import load_frozen
+from dataset import load_cases, load_frozen
 from diagnose import duration, main, rows
 from importer import import_all
-from model import RESULTS
+from model import QUERIES, RESULTS, build_request
 from rules import CHECKS, judge
 from simulator import replay
+from test_model import answers
 
 SAVED = RESULTS / "d11-opus-ab.jsonl"
 CLEAN = {"raw_bytes": 480, "frames": 10} | dict.fromkeys(CHECKS, 0)
@@ -187,7 +188,8 @@ class DiagnoseTests(unittest.TestCase):
         runs = [result["run_key"] for result in import_all()
                 if result["record"]["split"] == "held_out"]
         self.assertTrue(names and runs)
-        with patch("diagnose.run_case") as run_case, patch("diagnose.practise") as practise:
+        with (patch("diagnose.run_case") as run_case, patch("diagnose.practise") as practise,
+              patch("diagnose.FINAL", self.folder / "final")):
             for name in (*names, names[0].lower(), *runs):
                 for policy in ("rules", "manual", "tools"):
                     code, text = self.run_main(name, "--policy", policy)
@@ -195,6 +197,41 @@ class DiagnoseTests(unittest.TestCase):
                                                        "out until the final evaluation\n"))
         run_case.assert_not_called()
         practise.assert_not_called()
+
+    def test_what_was_held_out_opens_once_the_final_evaluation_has_run(self):
+        """Another policy stands in for the rules. A failure names a case but shows nothing."""
+        (self.folder / "open").mkdir()
+        (self.folder / "open" / "rules.json").write_text("{}", encoding="utf-8")
+        rows = [row for row in load_frozen()["cases"] if row["split"] == "held_out"]
+        with (patch("diagnose.FINAL", self.folder / "open"),
+              patch("diagnose.decide", lambda question, evidence: {"answer": {}})):
+            for row in rows:
+                case = row["case"]
+                code, text = self.run_main(case)
+                self.assertEqual(code, 0, case)
+                origin = {"hardware": "recorded from the board", "derived": "a part of a recording",
+                          "synthetic": "made up in held_out"}[row["kind"]]
+                self.assertTrue(f"case {case} of dataset version 1, {origin}: {row['source']}\n"
+                                in text, case)
+                self.assertTrue("The evidence is not enough." in text, case)
+                self.assertEqual(self.run_main(case, "--policy", "manual")[0], 2)
+                code, text = self.run_main(case, "--policy", "tools")
+                self.assertEqual((code, text), (1, (
+                    f"Not tested: no saved run holds an answer to {case} by the tools version. "
+                    "Only live.py asks a model, and that costs money.\n")))
+            question, summary = (load_cases("held_out")[1][case][part]
+                                 for part in ("question", "summary"))
+            message = build_request(question, {"summary": summary}, QUERIES)["messages"][0]
+            lines = [{"model": "claude", "started": "2026-12-01"}, {
+                "case": case, "version": "tools", "seconds": 1, "calls": [
+                    {"message": message["content"], "reply": answers(), "dollars": 0.01}]}]
+            (self.folder / "open" / "model-1.jsonl").write_text(
+                "\n".join(map(json.dumps, lines)), encoding="utf-8")
+            code, text = self.run_main(case, "--policy", "tools")
+            self.assertTrue(code == 0 and "tools version, saved on 2026-12-01" in text)
+            hidden = [result["run_key"] for result in import_all()
+                      if result["record"]["split"] == "held_out"]
+            self.assertEqual({self.run_main(run_key)[0] for run_key in hidden}, {0})
 
     def test_only_recorded_data_needs_the_database(self):
         self.assertEqual(self.run_main("A", db="none.db")[0], 0)

@@ -416,7 +416,7 @@ def effort(rows):
                   "Seconds per case, median", "Longest", "Answers from"], lines)
 
 
-def picture(rows):
+def picture(rows, side="development"):
     """Draw the scores, the queries and the cost of all methods next to each other."""
     methods, counts = [], tally(rows)
     for method, mine in ran(rows).items():
@@ -427,8 +427,7 @@ def picture(rows):
             "right": counts[method]["right"] if mine else None,
             "needed": took["queries"] - took["extra"], "extra": took["extra"],
             "dollars": took["dollars"]})
-    return draw(f"The same {methods[0]['planned']} development cases, answered by each method",
-                methods)
+    return draw(f"The same {methods[0]['planned']} {side} cases, answered by each method", methods)
 
 
 def every_case(rows):

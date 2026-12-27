@@ -11,14 +11,14 @@ from textwrap import wrap
 
 from agent import FAILURES, practise
 from batch import run_case
-from cases import MADE_UP, as_run, visible
+from cases import as_run, part_of, visible
 from database import DATABASE, load_run, open_database, text
-from dataset import load_cases, load_frozen
+from dataset import SIDES, load_cases, load_frozen
 from evidence import visible_counts
 from findings import CAUSES, FINDINGS, LIMITS, NEEDED
 from lab import span
 from locate import locate
-from model import QUERIES, RESULTS, VERSIONS, find_saved, play_back, words
+from model import FINAL, QUERIES, RESULTS, VERSIONS, find_saved, play_back, words
 from rules import decide, judge
 
 SHOWN = 10  # Lines printed from a long list. The rest is only counted.
@@ -28,24 +28,30 @@ def find(name, path):
     """Return a record, its row in the frozen dataset if it is a case, and the version of that.
 
     A name is a case such as D or a capture such as day7/sync-a-v2. Raise ValueError if it
-    cannot be diagnosed.
+    cannot be diagnosed. Nothing held out can be, until the final evaluation has run.
     """
     version, seen, _ = load_cases()
     row = next((row for row in load_frozen()["cases"] if name.upper() == row["case"]
                 or row["kind"] != "synthetic" and name == row["source"]), None)
-    if row and row["split"] == "held_out":
+    side, closed = row["split"] if row else None, not (FINAL / "rules.json").exists()
+    if side == "held_out" and closed:
         raise ValueError(f"{name} is held out until the final evaluation")
+    if side == "held_out":
+        _, seen, _ = load_cases(side)
+    recorded, made_up, *_ = SIDES[side or "development"]
     if row and row["kind"] == "synthetic":
-        run = as_run(MADE_UP[row["case"]][1])
+        run = as_run(made_up[row["case"]][1])
     else:
-        run_key = row["source"] if row else name
+        source = recorded[row["case"]] if row else name
+        run_key, *part = [source] if isinstance(source, str) else source
         with closing(open_database(path)) as db:
             run = load_run(db, run_key)
         if run is None:
             raise ValueError(f"the database has no capture {run_key}. To store all registered "
                              "ones, run: python3 -B database.py import")
-        if run["split"] == "held_out":
+        if run["split"] == "held_out" and closed:
             raise ValueError(f"{name} is held out until the final evaluation")
+        run = part_of(run, *part) if part else run
     if row and visible(run) != seen[row["case"]]:
         raise ValueError(f"the source of case {row['case']} differs from dataset version {version}")
     return run, row, version
@@ -54,8 +60,12 @@ def find(name, path):
 def origin(run, row, version):
     """Say what a record is. None of this is ever shown to a policy."""
     case = f"case {row['case']} of dataset version {version}, " if row else ""
+    if row and row["kind"] == "derived":
+        return [f"Record    {case}a part of a recording: {row['source']}",
+                f"{'':<10}Its frames were rebuilt from their numbers. Bytes count from its start"]
     if "files" not in run:
-        return [f"Record    {case}made up in cases.py: {row['source']}"]
+        where = "cases.py" if row["split"] == "development" else "held_out"
+        return [f"Record    {case}made up in {where}: {row['source']}"]
     ending = {True: "finished normally", False: "stopped early", None: "does not say how it ended"}
     return [f"Record    {case}recorded from the board: {run['run_key']}",
             f"Recorder  {ending[run['complete']]}"]
@@ -173,8 +183,9 @@ def main(argv=None):
         print(f"Nothing was diagnosed: {error}")
         return 1
     if args.policy == "manual":
-        if row is None:
-            cli.error("--policy manual needs a case, because only a case has an answer key")
+        if row is None or row["split"] == "held_out":
+            cli.error("--policy manual needs a case from the development side. Nothing else can "
+                      "be practised")
         practise(row["case"])
         return 0
 
@@ -182,7 +193,8 @@ def main(argv=None):
     if args.policy != "rules":
         name = row["case"] if row else args.record
         try:
-            saved = args.saved or find_saved(RESULTS, name, args.policy)
+            folder = FINAL if row and row["split"] == "held_out" else RESULTS
+            saved = args.saved or find_saved(folder, name, args.policy)
             policy, about, seconds, calls = play_back(saved, name, args.policy)
         except (OSError, ValueError) as error:
             print(f"Not tested: {error}. Only live.py asks a model, and that costs money.")

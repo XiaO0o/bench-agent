@@ -57,6 +57,14 @@ def compare(claims, key):
     return found
 
 
+def run_rules(cases, key, report=quiet):
+    """Let the rules answer one case after the other, and add how each answer differs."""
+    for name, case in cases.items():
+        record = run_case(case, rules.decide, report)
+        differs = compare(record["claims"] or {}, key[name]["claims"])
+        yield {"case": name} | record | {"differs": differs}
+
+
 def describe(record):
     """Return the lines that sum up one record: queries and answer, then each difference."""
     if record["status"] == "failed":
@@ -68,18 +76,19 @@ def describe(record):
             f"{answer}", *(f"{'':<32}{line}" for line in more)]
 
 
-def save(path, version, records):
-    """Write the full records once. A saved result is never overwritten."""
+def save(path, version, records, **more):
+    """Write the full records once, and more at the top. A saved result is never overwritten."""
     if path.exists():
         print(f"\n{path} exists already. It was left unchanged.")
         return 1
     code = hashlib.sha256(Path(rules.__file__).read_bytes()).hexdigest()
+    head = {"policy": "rules", "policy_sha256": code, "dataset": version} | more
     lines = [json.dumps(record) for record in records]
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'{{\n"policy": "rules",\n"policy_sha256": "{code}",\n'
-                        f'"dataset": {version},\n"cases": [\n' + ",\n".join(lines) + "\n]\n}\n",
-                        encoding="utf-8")
+        path.write_text("{\n" + "".join(f'"{name}": {json.dumps(value)},\n'
+                                        for name, value in head.items())
+                        + '"cases": [\n' + ",\n".join(lines) + "\n]\n}\n", encoding="utf-8")
     except OSError as error:
         print(f"\nThe result was not saved: {error}")
         return 1
@@ -106,11 +115,10 @@ def main(argv=None):
         cli.error(f"there is no development case {', '.join(unknown)}")
 
     records = []
-    for name in names:
-        record = run_case(seen[name], rules.decide, show if args.cases else quiet)
-        differs = compare(record["claims"] or {}, key[name]["claims"])
-        records.append({"case": name} | record | {"differs": differs})
-        print(*[""] * bool(args.cases), *describe(records[-1]), sep="\n")
+    for record in run_rules({name: seen[name] for name in names}, key,
+                            show if args.cases else quiet):
+        records.append(record)
+        print(*[""] * bool(args.cases), *describe(record), sep="\n")
 
     failed = sum(record["status"] == "failed" for record in records)
     right = sum(not record["differs"] for record in records)

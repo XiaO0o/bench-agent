@@ -1,6 +1,7 @@
 """Ask a real model to answer cases. Only this file uses a network, and every run costs money.
 
-Run model.py first to read everything that would be sent.
+Run model.py first to read everything that would be sent. The held-out cases are only sent by
+final.py, which uses ask() below.
 """
 
 import argparse
@@ -19,7 +20,7 @@ from model import MODEL, RESULTS, SETTINGS, VERSIONS, Budget, ask_model, sent
 
 SERVICE = "https://api.anthropic.com"  # Nothing is sent to any other address.
 # The development cases. Of the recorded ones, C to G, only counts, sequence numbers and byte
-# positions are sent. The held-out cases must stay here until the final evaluation.
+# positions are sent. This program never sends a held-out case.
 APPROVED = tuple("ABCDEFGHIJKLMNOP")
 
 
@@ -119,6 +120,48 @@ def show_totals(records, key):
                   f"Cost: {sum(call['dollars'] for call in calls):.4f} dollars.")
 
 
+def ask(todo, dataset, seen, key, path, limit, go_on):
+    """Ask the model everything in todo, and write each reply into a new file at once.
+
+    todo is as in run_cases(). limit is the most that this can cost in US dollars, and go_on says
+    how to go on if the run ends early. Return 0 if everything was asked.
+    """
+    try:
+        send, package = connect()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file = path.open("x", encoding="utf-8")  # Never write over an earlier result.
+    except Exception as error:  # Whatever is missing, nothing was sent so far.
+        print(f"Not tested: {type(error).__name__}: {error}")
+        return 1
+    budget, lines = Budget(limit), []
+
+    def keep(line):
+        """Write each line at once. A reply that cost money must not get lost."""
+        lines.append(line)
+        file.write(json.dumps(line) + "\n")
+        file.flush()
+
+    with file:
+        versions = [name for name in VERSIONS if name in {version for _, version in todo}]
+        keep({"policy": "model", "model": MODEL, "settings": SETTINGS,
+              "tools": {name: list(VERSIONS[name].values()) for name in versions},
+              "package": package,
+              "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "dataset": dataset, "cases": list(dict.fromkeys(name for name, _ in todo)),
+              "versions": versions, "limit_dollars": limit})
+        reason = run_cases(todo, seen, key, send, budget, keep)
+    if not lines[1:]:
+        path.unlink()
+        print(f"Not tested: {reason}")
+        return 1
+    show_totals(lines[1:], key)
+    print(f"\nTotal cost: {budget.spent():.4f} of {limit:.2f} dollars. Saved in {path}")
+    if reason:
+        print(f"The run stopped early at {reason}\nTo go on from there, {go_on}.")
+        return 1
+    return 0
+
+
 def amount(text):
     dollars = float(text)
     if not 0 < dollars < float("inf"):
@@ -153,43 +196,13 @@ def main(argv=None):
         if not todo:
             print("Nothing was asked. All of this has a saved answer, and only the first counts.")
             return 1
-        send, package = connect()
-        args.save.parent.mkdir(parents=True, exist_ok=True)
-        file = args.save.open("x", encoding="utf-8")  # Never write over an earlier result.
-    except Exception as error:  # Whatever is missing, nothing was sent so far.
+    except (OSError, ValueError) as error:
         print(f"Not tested: {type(error).__name__}: {error}")
         return 1
-
-    budget, lines = Budget(args.spend), []
-
-    def keep(line):
-        """Write each line at once. A reply that cost money must not get lost."""
-        lines.append(line)
-        file.write(json.dumps(line) + "\n")
-        file.flush()
-
     if len(todo) < len(names) * len(VERSIONS):
         print("What has a saved answer is not asked again.")
-    with file:
-        versions = [name for name in VERSIONS if name in {version for _, version in todo}]
-        keep({"policy": "model", "model": MODEL, "settings": SETTINGS,
-              "tools": {name: list(VERSIONS[name].values()) for name in versions},
-              "package": package,
-              "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "dataset": dataset, "cases": list(dict.fromkeys(name for name, _ in todo)),
-              "versions": versions, "limit_dollars": args.spend})
-        reason = run_cases(todo, seen, key, send, budget, keep)
-    if not lines[1:]:
-        args.save.unlink()
-        print(f"Not tested: {reason}")
-        return 1
-    show_totals(lines[1:], key)
-    print(f"\nTotal cost: {budget.spent():.4f} of {args.spend:.2f} dollars. Saved in {args.save}")
-    if reason:
-        print(f"The run stopped early at {reason}\nTo go on from there, use the same command with "
-              "a new file.")
-        return 1
-    return 0
+    return ask(todo, dataset, seen, key, args.save, args.spend,
+               "use the same command with a new file")
 
 
 if __name__ == "__main__":

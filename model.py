@@ -21,6 +21,7 @@ PRICES = {
 }
 MODEL = "claude-opus-5-6"
 RESULTS = Path(__file__).with_name("results")  # Every run that live.py has saved.
+FINAL = RESULTS / "final"  # The answers to the held-out cases. Only final.py writes them.
 
 
 def offer(**descriptions):

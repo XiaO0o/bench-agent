@@ -356,7 +356,7 @@ python3 -B -m unittest -v test_model test_live
 python3 -B diagnose.py D
 ```
 
-名字可以是一道题（`A` 到 `P`），也可以是一次采集（`day7/sync-a-v2`）。真机采集要先按第四课建好数据库。留出的题目和采集会被拒绝。
+名字可以是一道题（`A` 到 `P`），也可以是一次采集（`day7/sync-a-v2`）。真机采集要先按第四课建好数据库。正式评测之前，留出的题目和采集会被拒绝。
 
 在后面加上 `--policy`，可以选由谁来判断。
 
@@ -412,7 +412,7 @@ xxd -s 39744 -l 1 path/to/stm32-sensorbench/results/day7/raw.bin
 python3 -B -m unittest -v test_diagnose test_locate
 ```
 
-39 项测试覆盖报告的每一步、16 道开发题的全部证据位置、留出的采集、保存过和没有保存过的模型回答，以及损坏或被改动的数据库。
+40 项测试覆盖报告的每一步、16 道开发题的全部证据位置、留出的题目和采集、保存过和没有保存过的模型回答，以及损坏或被改动的数据库。
 
 ## 第十三课 · 给答案打分
 
@@ -645,6 +645,111 @@ python3 -B -m unittest -v test_demo
 ```
 
 16 项测试覆盖步骤的顺序和失败处理、整条命令的结果，以及上面两处修复。
+
+## 第十七课 · 先冻结，再正式评测
+
+正式评测用 8 道没参与调试的题，每种方法每道题只答一次。要让分数可信，先要保证一件事：**从冻结到跑完，什么都不能改。** 如果看到哪道题答错了就回去改规则，分数就说明不了规则遇到新记录会怎样。
+
+### 冻结哪些东西
+
+一共 14 个文件，每一个都会影响结果。
+
+| 冻结什么 | 文件 | 如果偷偷改了 |
+| --- | --- | --- |
+| 题目和答案 | `dataset.json`、`dataset.py` | 考的就不是同一张卷子 |
+| 规则 | `rules.py`、`findings.py` | 可以照着新题改规则 |
+| 怎样运行一道题 | `agent.py`、`batch.py` | 某种方法能多查一次、多想一会儿 |
+| 模型得到什么 | `model.py`、`live.py`、`requirements-live.txt` | 说不清分数属于哪一版说明 |
+| 怎样打分 | `answers.py`、`grade.py` | 可以放宽标准 |
+| 报告写什么 | `chart.py`、`final.py`、`report.py` | 可以只写好看的部分 |
+
+[final.py](final.py) 负责冻结和正式运行。冻结时，它把每个文件的校验值写进 `final.json`。正式运行前再算一遍，有一个不同就不运行。一道题都还没答时可以重新冻结，有了答案以后就不行。
+
+### 写出 `changed()`
+
+打开 [final.py](final.py)，写出 `changed(frozen, now)`。两个参数都是字典，键是文件名，值是校验值。`frozen` 是冻结时的，`now` 是现在的。返回一个列表，每处不同写一行：
+
+| 情况 | 写成 |
+| --- | --- |
+| 两边都有，但校验值不同 | `rules.py changed` |
+| 冻结时有，现在没有 | `rules.py is gone` |
+| 冻结时没有，现在有 | `rules.py is new` |
+
+先按顺序写冻结过的文件，再写新出现的。没有不同就返回空列表。
+
+```sh
+python3 -B -m unittest test_final.ChangedTests
+```
+
+### 写下预测，然后冻结
+
+在 [final.py](final.py) 里找到 `EXPECTED`，把四个 `None` 换成预计每种方法答对几道，从 0 到 8。最终报告会把预测和成绩并排列出。看到结果以后再说早就料到，没有意义，所以要在冻结之前写好。
+
+```sh
+python3 -B final.py freeze
+```
+
+### 故意弄坏一次
+
+原来做对的事，改完代码以后做错了，叫作退化（regression）。正式评测之前要确认：真的发生退化时，这些检查能发现。
+
+在 [rules.py](rules.py) 的 `decide()` 里，把决定要不要查 `sequence` 的那个 `or` 改成 `and`。先猜 16 道开发题里哪几道会答错，再运行：
+
+```sh
+python3 -B batch.py
+```
+
+<details>
+<summary>看结果</summary>
+
+K 和 L 答错。它们的 `missing_seq` 是 0，`excluded` 是 1。改成 `and` 以后，规则不再去查序号，只好回答证据不足。
+
+三项检查都发现了这次退化：
+
+| 检查 | 看到什么 |
+| --- | --- |
+| `batch.py` | 16 道里对了 14 道 |
+| 测试 | 460 项里有 12 项失败 |
+| `final.py` | `rules.py changed`，正式评测不会运行 |
+
+</details>
+
+看完以后恢复原样，再确认冻结的文件都没有变：
+
+```sh
+git restore rules.py
+```
+
+```sh
+python3 -B final.py
+```
+
+测试只能发现已经知道的错误。在副本里给规则加一个开发题碰不到的特例，再更新报告，460 项测试里只有核对冻结记录的那一项发现了它。所以测试和冻结都要有。
+
+### 正式评测怎么跑
+
+先看能不能跑。这一条什么都不会运行，也不花钱：
+
+```sh
+python3 -B final.py
+```
+
+正式运行只有一条命令，规则和模型都由它来问。真实模型要写明最多花多少钱才会启用：
+
+```sh
+.venv/bin/python -B final.py run --spend 2
+```
+
+- 第一次的答案存进 `results/final/`，以后不再重答。中途断网时，再运行同一条命令，它只补没有答过的题。
+- 不写 `--spend` 就只有规则答题，报告里的模型写成没有测过。
+- 跑完以后写出 `reports/final.md`。以后可以用 `python3 -B final.py report` 离线重写，不会再问模型。
+- 规则答完以后，[diagnose.py](diagnose.py) 才允许查看这 8 道题。
+
+```sh
+python3 -B -m unittest -v test_final
+```
+
+27 项测试用开发题代替留出题，覆盖冻结、只答一次、费用上限、断线以后继续和最终报告。
 
 ## 检查调查循环
 

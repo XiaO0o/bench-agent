@@ -56,7 +56,7 @@ and 11 are for development. No board boot spans two days, so none ends up on bot
 sides. Day 8 has the only real gap and Day 10 has healthy recordings, so a method
 that always reports a fault cannot score well. The counts of these days were known
 before the split. Held out therefore means unused for tuning, not unseen.
-`diagnose.py` refuses held-out runs until the final evaluation.
+`diagnose.py` refuses held-out runs until `results/final/rules.json` exists.
 
 The import works out `capture_state` from the counts and never accepts it as input.
 
@@ -576,6 +576,27 @@ A frozen version is never edited. A changed dataset gets the next version number
 Held out does not mean unseen by everyone. The counts of the held-out captures were known before
 the split, and the held-out cases were written together with these checks. They are unseen only
 for the person who writes the rules.
+
+## Final evaluation
+
+[final.py](../final.py) lets every method answer the held-out cases once. Before that, it freezes
+the 14 files that decide the result in `final.json`.
+
+| Field | Meaning |
+|---|---|
+| `frozen` | Time of the freeze, in UTC |
+| `files` | SHA-256 of each file, by name |
+
+Nothing runs if one of these files is different. They can be frozen again as long as no held-out
+case has an answer. After that, the report names every file that changed.
+
+| File in `results/final` | Content |
+|---|---|
+| `rules.json` | The answers of the rules, as `batch.py` saves them, with the time in `started` |
+| `model-1.jsonl` | The requests, replies and answers of the model, as `live.py` saves them |
+
+A run that was cut off goes on in the next file, such as `model-2.jsonl`, and asks only what has no
+answer yet. All files together stay within the agreed limit.
 
 ## Example
 
