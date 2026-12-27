@@ -234,7 +234,7 @@ def make_rows(methods, key):
             marks, needs = result["marks"] or {}, needed_tools(answer)
             row = {
                 "method": method, "case": name,
-                "kind": "recorded" if origins[name]["kind"] == "hardware" else "made up",
+                "kind": "made up" if origins[name]["kind"] == "synthetic" else "recorded",
                 "source": origins[name]["source"],
                 "needs": " + ".join(query for query in QUERIES if query in needs) or "counts",
                 "expected": write_out(answer["claims"]), "answer": "",

@@ -21,7 +21,7 @@ from dataset import load_cases
 from final import changed
 from grade import read_saved
 from model import QUERIES, RESULTS, VERSIONS, build_request
-from report import read_rows
+from report import make_rows, read_rows
 
 HERE = Path(__file__).parent
 VERSION, SEEN, KEY = load_cases()
@@ -350,6 +350,13 @@ class HeldOutTests(unittest.TestCase):
                 rows = read_rows(folder / "final.csv")
         self.assertEqual(codes, [0, 0, 0])
         self.assertEqual([row["case"] for row in rows if row["method"] == "rules"], list(cases))
+
+    def test_a_part_of_a_recording_counts_as_recorded(self):
+        """The first report called case R made up. No development case is such a part."""
+        nothing = {"rules": {"can_look_up": True, "records": {}}}
+        rows = make_rows(nothing, load_cases("held_out")[2])
+        self.assertEqual({row["case"]: row["kind"] for row in rows},
+                         dict.fromkeys("QRST", "recorded") | dict.fromkeys("UVWX", "made up"))
 
     def test_a_request_about_a_held_out_case_holds_only_what_was_agreed(self):
         agreed = {"summary": {"raw_bytes", "frames", "missing_seq", "excluded", "bad_crc",

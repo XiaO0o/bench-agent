@@ -25,7 +25,11 @@ run does not start if one of these files is different.
 | Grading | answers.py `4bd61b352d52`, grade.py `98175a0c22c5` |
 | Report | chart.py `7599ca88d1ce`, final.py `854efe330c52`, report.py `d833ff81c04b` |
 
-Changed since then: nothing.
+Changed since then: final.py changed, report.py changed.
+
+The first version of this report counted case R as made up. R is a part of a recording, so this
+was corrected after the run. No answer and no score changed. `git log --reverse reports/final.md`
+lists all versions, the first one at the top.
 
 A method gets at most 3 decisions for each case, and 60 seconds for each decision. Each
 version of the model answers each case once. A case is only asked again if the run stopped before
@@ -64,10 +68,10 @@ new ones.
 
 | Method | The counts are enough | Needs a query | Recorded | Made up |
 | --- | --- | --- | --- | --- |
-| rules | 2/2 | 5/6, 1 wrong | 3/3 | 4/5, 1 wrong |
-| claude-opus-5-6, summary version | 2/2 | 0/6, 6 abstained | 2/3, 1 abstained | 0/5, 5 abstained |
-| claude-opus-5-6, tools version | 2/2 | 6/6 | 3/3 | 5/5 |
-| claude-opus-5-6, reworded version | 2/2 | 6/6 | 3/3 | 5/5 |
+| rules | 2/2 | 5/6, 1 wrong | 4/4 | 3/4, 1 wrong |
+| claude-opus-5-6, summary version | 2/2 | 0/6, 6 abstained | 2/4, 2 abstained | 0/4, 4 abstained |
+| claude-opus-5-6, tools version | 2/2 | 6/6 | 4/4 | 4/4 |
+| claude-opus-5-6, reworded version | 2/2 | 6/6 | 4/4 | 4/4 |
 
 The summary version cannot be right on a case that needs a query. The best it can do there is
 abstain.
@@ -114,7 +118,7 @@ Both versions ran 8 of the 8 cases. Queries that were not needed: 0 with the fir
 | Case | Source | Needs | Right findings | rules | claude-opus-5-6, summary version | claude-opus-5-6, tools version | claude-opus-5-6, reworded version |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Q | recorded, day8/normal-b | errors | cut_off | right | abstained | right | right |
-| R | made up, day8/stress-b, arrivals 1 to 12 | sequence | missing | right | abstained | right | right |
+| R | recorded, day8/stress-b, arrivals 1 to 12 | sequence | missing | right | abstained | right | right |
 | S | recorded, day10/02-a-delayed | counts | clean | right | right | right | right |
 | T | recorded, day10/08-b-normal | counts | clean | right | right | right | right |
 | U | made up, U | sequence | late | right | abstained | right | right |
@@ -146,4 +150,6 @@ Every method ran every planned case.
   recording show it. With `--policy reworded` it repeats the saved answer of the model.
 - The folder [results/final](../results/final) holds the answers of the rules, and each request
   to the model with its reply.
+- The [review by hand](../docs/final-review.md) says how each case was checked against its
+  evidence, and why the rules got W wrong.
 - `git log -1 final.json` names the commit that holds all frozen files.

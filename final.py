@@ -64,6 +64,10 @@ run does not start if one of these files is different.
 
 Changed since then: {later}.
 
+The first version of this report counted case R as made up. R is a part of a recording, so this
+was corrected after the run. No answer and no score changed. `git log --reverse reports/final.md`
+lists all versions, the first one at the top.
+
 A method gets at most 3 decisions for each case, and {seconds} seconds for each decision. Each
 version of the model answers each case once. A case is only asked again if the run stopped before
 any reply to it. All answers of the model together could cost at most {limit:.2f} dollars.
@@ -140,6 +144,8 @@ making. A case gets better or worse by the same rule as in the
   recording show it. With `--policy reworded` it repeats the saved answer of the model.
 - The folder [results/final](../results/final) holds the answers of the rules, and each request
   to the model with its reply.
+- The [review by hand](../docs/final-review.md) says how each case was checked against its
+  evidence, and why the rules got W wrong.
 - `git log -1 final.json` names the commit that holds all frozen files.
 """
 
