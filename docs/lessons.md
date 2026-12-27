@@ -1,6 +1,6 @@
 # Bench Agent 的中文课程
 
-这里是一步一步的练习和说明，共二十一课。英文介绍在 [README](../README.md)。所有命令都在项目根目录运行。
+这里是一步一步的练习和说明，共二十一课。英文介绍在 [README](../README.md)。程序和数据在 `bench/`，测试在 `tests/`，所有命令都在项目根目录运行。
 
 **第一课只解决一个问题。** SensorBench 记录了 `missing_seq = 1`。如果你负责签字验收，现在能写下“硬件丢了一帧”吗？
 
@@ -11,7 +11,7 @@
 在项目根目录运行下面这条命令。
 
 ```sh
-python3 -B agent.py A
+python3 -B bench/agent.py A
 ```
 
 1. 先看摘要。在心里说出一个能证明自己判断有误的现象。
@@ -29,7 +29,7 @@ python3 -B agent.py A
 
 ## 第一处代码由你来写 · 约 10 分钟
 
-打开 [agent.py](../agent.py) 的 `choose()`。在 `return ask(observations)` 前写一个条件判断。
+打开 [agent.py](../bench/agent.py) 的 `choose()`。在 `return ask(observations)` 前写一个条件判断。
 
 - 当 `summary["missing_seq"]` 大于零，且 `observations` 中还没有 `"sequence"` 键时，返回字符串 `"sequence"`。
 - 其他情况继续让人选择。想一想，如果删掉第二个条件，第二轮会发生什么？
@@ -39,7 +39,7 @@ python3 -B agent.py A
 最后在 `bench-agent` 目录运行下面这条命令，5 项应全部通过。写规则之前有 3 项不通过，这是正常的。
 
 ```sh
-python3 -B -m unittest -v test_choose
+python3 -B -m unittest -v tests.test_choose
 ```
 
 ## 从练习到能独立运行的 Agent
@@ -48,7 +48,7 @@ python3 -B -m unittest -v test_choose
 | --- | --- | --- |
 | 1 · 手动决策 | 走完 A、B，再尝试两次真机采集 C、D | 能指出哪项证据改变了判断 |
 | 2 · 规则基线 | 写上面的条件，再尝试在零字节时提前结束 | 不重复查询，不对空记录报“正常” |
-| 3 · 接入模型 | 写 [model.py](../model.py) 的 `model_view()`，决定模型每一步看得到什么、还能查什么 | 从问题到结论不需要键盘输入，两种方式只差能不能查证据 |
+| 3 · 接入模型 | 写 [model.py](../bench/model.py) 的 `model_view()`，决定模型每一步看得到什么、还能查什么 | 从问题到结论不需要键盘输入，两种方式只差能不能查证据 |
 | 4 · 评测 | 给每道题记录结论、引用的位置、调用顺序和耗费步数 | 与只给摘要的版本比较，再用没参与调试的题检验 |
 
 **第三阶段的接口约定**　模型只收到题目、已观察到的证据和可用操作。一次只选一个动作。让 Python 把模型的结构化返回转换成以下三种值之一。
@@ -65,28 +65,28 @@ python3 -B -m unittest -v test_choose
 
 ## 第二课 · 导入真机采集
 
-[importer.py](../importer.py) 读取 [samples](../samples/README.md) 里 23 次真机采集的记录，判断每次采集有没有数据可看。
+[importer.py](../bench/importer.py) 读取 [samples](../bench/samples/README.md) 里 23 次真机采集的记录，判断每次采集有没有数据可看。
 
 Day 7 的两次采集都写着 `complete = true`。`sync-a` 一个字节都没收到，状态是 `empty`。`sync-a-v2` 有 828 帧，状态是 `framed`。有帧不等于没问题，Day 8 的 `stress-b` 就缺了 412 个序号。记录缺失、无法使用，或者文件被改动过时，程序报告原因，不生成采集记录。字段含义见[字段约定](data-contract.md)。
 
 ```sh
-python3 -B -m unittest -v test_importer
+python3 -B -m unittest -v tests.test_importer
 ```
 
 26 项测试覆盖四种采集状态、三种记录格式、每个数字的出处、缺失的计数、缺文件、被改动的文件、类型错误或自相矛盾的记录，以及和原始字节对不上的记录。
 
 ## 第三课 · 登记来源文件
 
-[manifest.csv](../manifest.csv) 列出 23 次真机采集的 110 条文件记录，写明路径、大小、SHA-256 和状态。`split` 一列把 Day 8 和 Day 10 标为留出（`held_out`），开发规则时不使用它们。
+[manifest.csv](../bench/manifest.csv) 列出 23 次真机采集的 110 条文件记录，写明路径、大小、SHA-256 和状态。`split` 一列把 Day 8 和 Day 10 标为留出（`held_out`），开发规则时不使用它们。
 
 手边有完整的 SensorBench 目录时，用下面的命令重新核对。内容没变时清单保持原样。文件与记录的哈希不符，或归档与清单不一致时，程序会报告，不覆盖旧清单。
 
 ```sh
-python3 -B manifest.py --root path/to/stm32-sensorbench
+python3 -B bench/manifest.py --root path/to/stm32-sensorbench
 ```
 
 ```sh
-python3 -B -m unittest -v test_manifest
+python3 -B -m unittest -v tests.test_manifest
 ```
 
 19 项测试都不需要 SensorBench 目录。
@@ -96,28 +96,28 @@ python3 -B -m unittest -v test_manifest
 在 `bench-agent` 目录运行下面的命令，建出本地数据库 `bench.db`。
 
 ```sh
-python3 -B database.py import
+python3 -B bench/database.py import
 ```
 
 第一次显示 `23 new`，再运行一次显示 `23 unchanged`，各表的行数不变。内容不同的记录会报告冲突，旧记录保留，差异写进日志。数据库可以随时删掉重建，不进 Git。
 
 | 命令 | 用途 |
 | --- | --- |
-| `python3 -B database.py show day11/03-b-52hz` | 查看一次采集，以及每个数字的统计范围和出处 |
-| `python3 -B database.py conditions` | 按测试条件汇总帧数和缺号，来源没写的标为 `unknown` |
-| `python3 -B database.py log` | 查看新增、冲突和被拒绝的记录及原因 |
+| `python3 -B bench/database.py show day11/03-b-52hz` | 查看一次采集，以及每个数字的统计范围和出处 |
+| `python3 -B bench/database.py conditions` | 按测试条件汇总帧数和缺号，来源没写的标为 `unknown` |
+| `python3 -B bench/database.py log` | 查看新增、冲突和被拒绝的记录及原因 |
 
 `day11/03-b-52hz` 的 `reads` 有三个值，分别对应测量窗口、整次会话和开机以来，三个都正确。引用数字时要写明范围。
 
 ```sh
-python3 -B -m unittest -v test_database
+python3 -B -m unittest -v tests.test_database
 ```
 
 22 项测试覆盖重复导入、冲突、写到一半失败、重建、旧版或损坏的数据库，以及从改动过的副本导入。
 
 ## 第五课 · 第一份诊断报告
 
-[rules.py](../rules.py) 的 `judge()` 只看 6 个计数，给出三种结论之一。
+[rules.py](../bench/rules.py) 的 `judge()` 只看 6 个计数，给出三种结论之一。
 
 | 结论 | 什么时候给出 |
 | --- | --- |
@@ -128,42 +128,42 @@ python3 -B -m unittest -v test_database
 先按第四课建好数据库，再运行下面的命令。不需要开发板和网络。
 
 ```sh
-python3 -B diagnose.py day7/sync-a
+python3 -B bench/diagnose.py day7/sync-a
 ```
 
-报告里 `Counts alone` 一行是 `judge()` 的结论。`sync-a` 的四项检查全是 0，结论却是 `inconclusive`，因为它一个字节都没收到，没有东西可查。换成 `day7/sync-a-v2`，结论是 `anomaly`，因为 39,745 个字节里有 1 个不属于任何有效帧。每个数字后面写着出处，按报告末尾的路径就能在 `samples/` 里找到原始摘要。报告的其他内容见第十二课。
+报告里 `Counts alone` 一行是 `judge()` 的结论。`sync-a` 的四项检查全是 0，结论却是 `inconclusive`，因为它一个字节都没收到，没有东西可查。换成 `day7/sync-a-v2`，结论是 `anomaly`，因为 39,745 个字节里有 1 个不属于任何有效帧。每个数字后面写着出处，按报告末尾的路径就能在 `bench/samples/` 里找到原始摘要。报告的其他内容见第十二课。
 
 Day 8 和 Day 10 留到最后评测，程序会拒绝诊断它们。
 
 ```sh
-python3 -B -m unittest -v test_diagnose.JudgeTests
+python3 -B -m unittest -v tests.test_diagnose.JudgeTests
 ```
 
 8 项测试覆盖判断的先后顺序。
 
 ## 第六课 · 找回具体证据
 
-计数只能说明有问题，证据要指出问题在哪里。[decode.py](../decode.py) 读 SensorBench 的原始文件，记下序号到达的顺序和读不出来的字节，存进 [evidence.json](../evidence.json)。后面的步骤不再需要原始文件。
+计数只能说明有问题，证据要指出问题在哪里。[decode.py](../bench/decode.py) 读 SensorBench 的原始文件，记下序号到达的顺序和读不出来的字节，存进 [evidence.json](../bench/evidence.json)。后面的步骤不再需要原始文件。
 
 `to_segments()` 把连续的序号合成一段，不排序，也不去重。案例 A 的 `42 43 45 45 44 46 47` 变成 5 段，仍能看出 44 是第 5 个才到的。
 
-第五课的 `python3 -B diagnose.py day7/sync-a-v2` 会显示用到的证据：828 帧之后，第 39,744 字节处剩下 1 个字节 `A5`。它不足一帧，可能只是录制停在了一帧的中间，所以不能证明丢了一帧。
+第五课的 `python3 -B bench/diagnose.py day7/sync-a-v2` 会显示用到的证据：828 帧之后，第 39,744 字节处剩下 1 个字节 `A5`。它不足一帧，可能只是录制停在了一帧的中间，所以不能证明丢了一帧。
 
 手边有完整的 SensorBench 目录时，可以重新解码。结果相同则文件不变，结果不同则报告冲突，不覆盖旧文件。
 
 ```sh
-python3 -B decode.py --root path/to/stm32-sensorbench
+python3 -B bench/decode.py --root path/to/stm32-sensorbench
 ```
 
 ```sh
-python3 -B -m unittest -v test_decode test_evidence
+python3 -B -m unittest -v tests.test_decode tests.test_evidence
 ```
 
 38 项测试覆盖迟到、重复、重启、噪声、坏帧、首尾残缺、测量窗口，以及规则和模型能看到的内容。测试用的字节都是现场生成的，不需要原始文件。
 
 ## 第七课 · 题目和标准答案
 
-比较规则和模型之前，要先有题目和标准答案。[cases.json](../cases.json) 有 16 道开发题，每道只有问题、计数和可以查询的证据。标准答案另存在 [answers.json](../answers.json)，规则和模型都看不到。
+比较规则和模型之前，要先有题目和标准答案。[cases.json](../bench/cases.json) 有 16 道开发题，每道只有问题、计数和可以查询的证据。标准答案另存在 [answers.json](../bench/answers.json)，规则和模型都看不到。
 
 案例 B 的答案是这样写的：
 
@@ -171,7 +171,7 @@ python3 -B -m unittest -v test_decode test_evidence
 "claims": {"missing": ["number 44"], "repeated": ["arrival 4", "arrival 5"]}
 ```
 
-左边是结论，右边是证据的位置。结论只能从固定的十种里选（见 [findings.py](../findings.py)），程序才能比较。“硬件坏了”这类原因对每道题都算错，因为这些证据证明不了原因。
+左边是结论，右边是证据的位置。结论只能从固定的十种里选（见 [findings.py](../bench/findings.py)），程序才能比较。“硬件坏了”这类原因对每道题都算错，因为这些证据证明不了原因。
 
 | 案例 | 来源 |
 | --- | --- |
@@ -181,21 +181,21 @@ python3 -B -m unittest -v test_decode test_evidence
 
 真机的开发采集里没有跳号、重复、坏帧和中途重启，所以这几类题只能用合成数据。16 道题不等于 16 次独立采集，报告结果时要分开写。
 
-想练习时，先运行 `python3 -B agent.py H` 自己判断，再看标准答案。A 到 P 都可以练。下面的命令重新生成题目并列出来源，内容相同则文件不变。
+想练习时，先运行 `python3 -B bench/agent.py H` 自己判断，再看标准答案。A 到 P 都可以练。下面的命令重新生成题目并列出来源，内容相同则文件不变。
 
 ```sh
-python3 -B cases.py
+python3 -B bench/cases.py
 ```
 
 ```sh
-python3 -B -m unittest -v test_cases test_answers
+python3 -B -m unittest -v tests.test_cases tests.test_answers
 ```
 
 25 项测试核对每条证据都找得到、每处异常都有结论，并确认来源和答案没有出现在规则和模型能看到的内容里。
 
 ## 第八课 · 封存考题
 
-开发题会反复用来改规则。如果最后也用它们打分，分数会偏高。所以另外准备了 8 道留出题，正式评测时才用。它们在 `held_out/` 文件夹里，写规则的人请不要打开。
+开发题会反复用来改规则。如果最后也用它们打分，分数会偏高。所以另外准备了 8 道留出题，正式评测时才用。它们在 `bench/held_out/` 文件夹里，写规则的人请不要打开。
 
 | | 题数 | 真机采集 | 合成数据 |
 | --- | --- | --- | --- |
@@ -204,26 +204,26 @@ python3 -B -m unittest -v test_cases test_answers
 
 同一次启动的采集很相似，不能一段用来改规则，另一段用来打分。`shared_groups()` 负责检查这一点。A 和 B 来源相同，但都是开发题，没有问题。如果把 B 移到留出题里，它就会报告 A 和 B。
 
-[dataset.json](../dataset.json) 登记了每道题的来源，以及题目和答案的校验值。下面的命令用全新的数据库重建所有题目，再和登记的内容比较。题目、答案或来源有任何改动，它都会指出是哪一处。
+[dataset.json](../bench/dataset.json) 登记了每道题的来源，以及题目和答案的校验值。下面的命令用全新的数据库重建所有题目，再和登记的内容比较。题目、答案或来源有任何改动，它都会指出是哪一处。
 
 ```sh
-python3 -B dataset.py
+python3 -B bench/dataset.py
 ```
 
-封存后的版本不再修改。确实要改题时，先把 [dataset.py](../dataset.py) 里的 `VERSION` 加 1，再运行 `python3 -B dataset.py --freeze`。
+封存后的版本不再修改。确实要改题时，先把 [dataset.py](../bench/dataset.py) 里的 `VERSION` 加 1，再运行 `python3 -B bench/dataset.py --freeze`。
 
 ```sh
-python3 -B -m unittest -v test_dataset
+python3 -B -m unittest -v tests.test_dataset
 ```
 
 29 项测试覆盖共用来源、只改了编号的重复题、被改动或读不出来的文件、泄漏的来源，以及不能覆盖已封存的版本。
 
 ## 第九课 · 规则自己答题
 
-前面的题都由人来判断。现在 [rules.py](../rules.py) 的 `decide()` 自己决定查什么、何时回答。
+前面的题都由人来判断。现在 [rules.py](../bench/rules.py) 的 `decide()` 自己决定查什么、何时回答。
 
 ```sh
-python3 -B batch.py
+python3 -B bench/batch.py
 ```
 
 16 道开发题全部答对，一共查了 14 次证据。如果每道题都查两样，要查 32 次。在命令末尾加上案例名，例如 `A`，可以看到那道题的证据。
@@ -247,19 +247,19 @@ python3 -B batch.py
 | 没到，那里正好有一个坏帧 | `damaged`，到了但读不出来 | 坏帧从第几个字节开始，以及跳过它的那一帧是第几个到达 |
 | 没到，那里也没有坏帧 | `missing`，没到 | 这个序号 |
 
-程序为每道题留下一份记录：查询的顺序、结论、每个位置上看到了什么、结论的限制、耗时，以及失败的原因。加上 `--save 文件名` 可以保存，存过的文件不会被覆盖。首份结果在 [results/d09-rules-development.json](../results/d09-rules-development.json)。题目或答案和封存的版本不一致时，程序不会运行。
+程序为每道题留下一份记录：查询的顺序、结论、每个位置上看到了什么、结论的限制、耗时，以及失败的原因。加上 `--save 文件名` 可以保存，存过的文件不会被覆盖。首份结果在 [results/d09-rules-development.json](../bench/results/d09-rules-development.json)。题目或答案和封存的版本不一致时，程序不会运行。
 
 16 道全对不能证明规则好，因为规则就是照着这些题写的。没见过的题能答对多少，见第十八课的正式评测。
 
 ```sh
-python3 -B -m unittest -v test_rules test_batch test_findings
+python3 -B -m unittest -v tests.test_rules tests.test_batch tests.test_findings
 ```
 
 57 项测试覆盖四条规则、该查什么、答案的格式、运行失败的记录，以及结果的保存。
 
 ## 第十课 · 出错时安全停下
 
-规则只会返回正确的动作，模型却可能返回任何东西。所以 [agent.py](../agent.py) 的 `investigate()` 在执行之前先检查，有问题就停下，并记下是哪一种。
+规则只会返回正确的动作，模型却可能返回任何东西。所以 [agent.py](../bench/agent.py) 的 `investigate()` 在执行之前先检查，有问题就停下，并记下是哪一种。
 
 ```mermaid
 flowchart TD
@@ -287,10 +287,10 @@ flowchart TD
 | `no_reply` | 没有收到能用的回复 | 接入模型的程序，见第十一课 |
 | `over_budget` | 剩下的钱不够付下一次请求 | 接入模型的程序，见第十一课 |
 
-[simulator.py](../simulator.py) 按固定动作把这些情况都演一遍，包括两种正常的结束。
+[simulator.py](../bench/simulator.py) 按固定动作把这些情况都演一遍，包括两种正常的结束。
 
 ```sh
-python3 -B simulator.py
+python3 -B bench/simulator.py
 ```
 
 12 种情况都应该按预期结束。按三次决策的上限，`no_answer` 其实不会出现，因为第三次查询一定是重复的，会先被拒绝。模拟器把上限改成两次来演它。
@@ -298,7 +298,7 @@ python3 -B simulator.py
 模拟器不看证据，所以只能证明流程可用，不能说明诊断能力。它的结果不算成绩。
 
 ```sh
-python3 -B -m unittest -v test_agent test_simulator
+python3 -B -m unittest -v tests.test_agent tests.test_simulator
 ```
 
 13 项测试覆盖能执行和不能执行的动作、时间限制、策略自己的报错，以及模拟器的每一种结束方式。
@@ -310,17 +310,17 @@ python3 -B -m unittest -v test_agent test_simulator
 **先看要发什么。** 下面这条命令打印模型会收到的全部内容，不联网，也不花钱。
 
 ```sh
-python3 -B model.py A
+python3 -B bench/model.py A
 ```
 
 模型会收到统一的英文说明、问题、六项计数，以及它自己查过的证据。案例名、来源、标准答案、文件名和原始字节都不会发出去。
 
-**再去问模型。** 这一步会联网，并从你的账户扣费，所以单独放在 [live.py](../live.py)。先装好官方程序包，再登录。
+**再去问模型。** 这一步会联网，并从你的账户扣费，所以单独放在 [live.py](../bench/live.py)。先装好官方程序包，再登录。
 
 ```sh
-python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-live.txt
+python3 -m venv .venv && .venv/bin/python -m pip install -r bench/requirements-live.txt
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-.venv/bin/python -B live.py A B --spend 1 --save results/my-run.jsonl
+.venv/bin/python -B bench/live.py A B --spend 1 --save bench/results/my-run.jsonl
 ```
 
 - `--spend` 是这次最多花多少美元。每次请求前先按最贵的情况算，可能超过就不发。
@@ -332,7 +332,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 ### 第一次实测 · 2026-12-24
 
-模型是 Claude Opus 5.6。每道题用每种方式只问一遍，一共 6 次请求，花了 0.0638 美元。完整记录在 [results/d11-opus-ab.jsonl](../results/d11-opus-ab.jsonl)。
+模型是 Claude Opus 5.6。每道题用每种方式只问一遍，一共 6 次请求，花了 0.0638 美元。完整记录在 [results/d11-opus-ab.jsonl](../bench/results/d11-opus-ab.jsonl)。
 
 | 方法 | A | B | 查证据 | 每题用时 | 费用 |
 | --- | --- | --- | --- | --- | --- |
@@ -345,17 +345,17 @@ A 和 B 的摘要完全一样，正确答案却不同，所以只看摘要谁也
 这次只能说明流程走得通，还不能说明模型有多准。两道题出自同一个模板，每题只问了一遍。在这两道题上，规则一样准，更快，也不花钱。
 
 ```sh
-python3 -B -m unittest -v test_model test_live
+python3 -B -m unittest -v tests.test_model tests.test_live
 ```
 
 61 项测试覆盖模型看到的内容、读取回复、重放保存的回复、费用上限、不重复提问和各种出错的情况。它们用假的回复，不联网。其中一项把每次实测保存的回复重新算一遍，结论必须和当时相同。
 
 ## 第十二课 · 一条命令看完一次诊断
 
-[diagnose.py](../diagnose.py) 把一次诊断从头到尾显示出来：看到了什么、查了什么、结论是什么，以及每个证据在原始文件的哪个位置。它不联网，也不花钱。
+[diagnose.py](../bench/diagnose.py) 把一次诊断从头到尾显示出来：看到了什么、查了什么、结论是什么，以及每个证据在原始文件的哪个位置。它不联网，也不花钱。
 
 ```sh
-python3 -B diagnose.py D
+python3 -B bench/diagnose.py D
 ```
 
 名字可以是一道题（`A` 到 `P`），也可以是一次采集（`day7/sync-a-v2`）。真机采集要先按第四课建好数据库。正式评测之前，留出的题目和采集会被拒绝。
@@ -370,19 +370,19 @@ python3 -B diagnose.py D
 | `--policy tools` | 可以自己查证据的模型 |
 | `--policy reworded` | 同一个模型，另外告诉它每个查询什么时候该用。见第十五课 |
 
-模型的回答来自 [results](../results) 里保存的实测，每次显示的都是同一次回答，不会再花钱。没有问过模型的记录会显示 `Not tested`，例如 `day9/a-reopen`。
+模型的回答来自 [results](../bench/results) 里保存的实测，每次显示的都是同一次回答，不会再花钱。没有问过模型的记录会显示 `Not tested`，例如 `day9/a-reopen`。
 
 再加上 `--words`，还会显示模型在每一步之前写了什么。
 
 ```sh
-python3 -B diagnose.py P --policy tools --words
+python3 -B bench/diagnose.py P --policy tools --words
 ```
 
 那是服务给出的思考摘要，不是完整的思考过程。它能帮你猜原因，但不能当证据。
 
 ### 怎样读报告
 
-运行 `python3 -B diagnose.py A`，结论部分的第一条是这样：
+运行 `python3 -B bench/diagnose.py A`，结论部分的第一条是这样：
 
 ```text
   late: A skipped number arrived after a higher one.
@@ -411,14 +411,14 @@ xxd -s 39744 -l 1 path/to/stm32-sensorbench/results/day7/raw.bin
 ```
 
 ```sh
-python3 -B -m unittest -v test_diagnose test_locate
+python3 -B -m unittest -v tests.test_diagnose tests.test_locate
 ```
 
 40 项测试覆盖报告的每一步、16 道开发题的全部证据位置、留出的题目和采集、保存过和没有保存过的模型回答，以及损坏或被改动的数据库。
 
 ## 第十三课 · 给答案打分
 
-一份答案可能结论说对了，证据却是猜的。所以 [grade.py](../grade.py) 给每份答案检查三件事，三项都对才算答对。
+一份答案可能结论说对了，证据却是猜的。所以 [grade.py](../bench/grade.py) 给每份答案检查三件事，三项都对才算答对。
 
 | 检查 | 怎样算对 |
 | --- | --- |
@@ -448,7 +448,7 @@ python3 -B -m unittest -v test_diagnose test_locate
 下面的命令给两份保存过的结果打分。
 
 ```sh
-python3 -B grade.py results/d09-rules-development.json results/d11-opus-ab.jsonl
+python3 -B bench/grade.py bench/results/d09-rules-development.json bench/results/d11-opus-ab.jsonl
 ```
 
 规则 16 道全对。这份模型结果只有 A、B 两题：可以查证据的版本全对，只看摘要的版本都是 `abstained`。`abstained` 不算答对，也不算答错，所以单独列出来。
@@ -466,7 +466,7 @@ python3 -B grade.py results/d09-rules-development.json results/d11-opus-ab.jsonl
 评分器只看固定格式的答案，不看模型写的文字。那些文字要由人来抽查。
 
 ```sh
-python3 -B -m unittest -v test_grade
+python3 -B -m unittest -v tests.test_grade
 ```
 
 30 项测试覆盖三项检查、五种结局、180 份错误答案，以及被改动或读不出来的结果文件。
@@ -476,7 +476,7 @@ python3 -B -m unittest -v test_grade
 只看一个分数，不知道它算高还是算低。这一课让三种方法做同样的 16 道题，再把结果放在一起看。
 
 ```sh
-python3 -B report.py
+python3 -B bench/report.py
 ```
 
 它不联网，也不花钱，会写好三个文件。
@@ -485,18 +485,18 @@ python3 -B report.py
 | --- | --- |
 | [reports/development.csv](../reports/development.csv) | 每种方法的每道题占一行，写明答案、三项检查、查了什么、用时和费用 |
 | [reports/development.md](../reports/development.md) | 汇总报告，每个总数都从上面的表格里数出来 |
-| [reports/development.svg](../reports/development.svg) | 对比图，由 [chart.py](../chart.py) 从同一张表格画出来 |
+| [reports/development.svg](../reports/development.svg) | 对比图，由 [chart.py](../bench/chart.py) 从同一张表格画出来 |
 
 规则当场答题。模型的回答来自保存过的实测，报告会写明是哪一天问的。
 
-[report.py](../report.py) 里有两个函数由你来写。
+[report.py](../bench/report.py) 里有两个函数由你来写。
 
 - `tally()` 数出每种方法的题目各是什么结局。没做过的题也留在总数里。
 - `same_cases()` 找出所有方法都做过的题。做的题不一样，分数就不能直接比。
 
 ### 第二次实测 · 2026-12-25
 
-模型、说明和设置都和第一次相同。这次问其余 14 道题，每种方式各问一遍，一共 44 次请求，花了 0.4119 美元。完整记录在 [results/d14-opus-c-to-p.jsonl](../results/d14-opus-c-to-p.jsonl)。加上第一次的 A、B，16 道题就齐了。
+模型、说明和设置都和第一次相同。这次问其余 14 道题，每种方式各问一遍，一共 44 次请求，花了 0.4119 美元。完整记录在 [results/d14-opus-c-to-p.jsonl](../bench/results/d14-opus-c-to-p.jsonl)。加上第一次的 A、B，16 道题就齐了。
 
 | 方法 | 答对 | 证据不足 | 查询次数 | 每题用时 | 费用 |
 | --- | --- | --- | --- | --- | --- |
@@ -517,7 +517,7 @@ python3 -B report.py
 - 模型下次会不会答得一样。每道题只问了一遍。
 
 ```sh
-python3 -B -m unittest -v test_report
+python3 -B -m unittest -v tests.test_report
 ```
 
 43 项测试覆盖报告用到的函数、分组、查询次数和费用的合计、没做过的题、重复提问和损坏的文件。最后一项重新生成报告，和保存的那份比较。
@@ -529,7 +529,7 @@ python3 -B -m unittest -v test_report
 先用 `--words` 看它多查之前写了什么。
 
 ```sh
-python3 -B diagnose.py D --policy tools --words
+python3 -B bench/diagnose.py D --policy tools --words
 ```
 
 给模型的说明只写了每个查询能看到什么，没写什么时候该用。这个原因有依据，但还是猜测，要改了再测。
@@ -538,23 +538,23 @@ python3 -B diagnose.py D --policy tools --words
 
 | 先做什么 | 写在哪里 | 为什么要在实测之前 |
 | --- | --- | --- |
-| 定好怎样算变好 | [report.py](../report.py) 的 `effect()` | 看到结果再定，很容易挑一个对自己有利的标准 |
-| 写新的说明 | [model.py](../model.py) 的 `REWORDED` | 旧的那句原样保留，只在后面加上什么时候用。只改一处，才知道是哪一处起了作用 |
-| 写下预测 | [model.py](../model.py) 的 `EXPECTED` | 猜错了也要能看出来 |
+| 定好怎样算变好 | [report.py](../bench/report.py) 的 `effect()` | 看到结果再定，很容易挑一个对自己有利的标准 |
+| 写新的说明 | [model.py](../bench/model.py) 的 `REWORDED` | 旧的那句原样保留，只在后面加上什么时候用。只改一处，才知道是哪一处起了作用 |
+| 写下预测 | [model.py](../bench/model.py) 的 `EXPECTED` | 猜错了也要能看出来 |
 
 `effect()` 逐题比较改动前后。先看有没有答对，再看多余的查询。答错的题不会因为查得少就算变好。
 
 下面的命令显示要发给模型的全部内容，三种方式的说明排在一起。它不联网，也不花钱。
 
 ```sh
-python3 -B model.py D
+python3 -B bench/model.py D
 ```
 
 旧的说明和回答都保留着。一种说明有了回答以后就不能再改，想换说法就要另起一个名字，否则分不清哪个回答对应哪种说明。
 
 ### 第三次实测 · 2026-12-26
 
-模型、设置和 16 道题都没有变，只是说明里多了两条条件。一共 30 次请求，花了 0.2807 美元。完整记录在 [results/d15-opus-reworded.jsonl](../results/d15-opus-reworded.jsonl)。
+模型、设置和 16 道题都没有变，只是说明里多了两条条件。一共 30 次请求，花了 0.2807 美元。完整记录在 [results/d15-opus-reworded.jsonl](../bench/results/d15-opus-reworded.jsonl)。
 
 | | 旧说明 | 新说明 |
 | --- | --- | --- |
@@ -576,7 +576,7 @@ D、F、O、P 变好，其余 12 道没变，没有一道变差，和实测前�
 - 遇到新记录会怎样。新说明是看着这些题写的，每道题也只问了一次。
 
 ```sh
-python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests test_chart
+python3 -B -m unittest -v tests.test_model.RewordedTests tests.test_report.EffectTests tests.test_chart
 ```
 
 20 项测试覆盖新的说明、比较的标准和对比图。
@@ -586,7 +586,7 @@ python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests test_
 前面每一步都有自己的命令。别人来验收时，不该先记住一串命令，再自己判断是哪一步出了问题。这一课把它们接成一条，不需要开发板、网络或密钥。
 
 ```sh
-python3 -B demo.py
+python3 -B bench/demo.py
 ```
 
 它依次做八件事。新文件都写进 `out/`，已经存好的报告不会改动。
@@ -627,14 +627,14 @@ The final evaluation on new cases, from the answers that were saved then:
 
 ### 写出 `run_steps()`
 
-打开 [demo.py](../demo.py)，写出 `run_steps()`。它拿到一串步骤，每个步骤有一个名字和一个函数。
+打开 [demo.py](../bench/demo.py)，写出 `run_steps()`。它拿到一串步骤，每个步骤有一个名字和一个函数。
 
 1. 按顺序运行。函数返回 0 就是成功，记作 `ok`。
 2. 返回别的值，或者抛出异常，都是失败，记作 `failed`。`SystemExit` 也要接住，它不属于 `Exception`。
 3. 失败以后，后面的步骤都不运行，记作 `not run`。
 
 ```sh
-python3 -B -m unittest test_demo.RunStepsTests
+python3 -B -m unittest tests.test_demo.RunStepsTests
 ```
 
 ### 换一台电脑还能跑吗
@@ -651,7 +651,7 @@ python3 -B -m unittest test_demo.RunStepsTests
 还没有在真正的 Windows 或 Linux 电脑上跑过。
 
 ```sh
-python3 -B -m unittest -v test_demo
+python3 -B -m unittest -v tests.test_demo
 ```
 
 16 项测试覆盖步骤的顺序和失败处理、整条命令的结果，以及上面两处修复。
@@ -673,11 +673,11 @@ python3 -B -m unittest -v test_demo
 | 怎样打分 | `answers.py`、`grade.py` | 可以放宽标准 |
 | 报告写什么 | `chart.py`、`final.py`、`report.py` | 可以只写好看的部分 |
 
-[final.py](../final.py) 负责冻结和正式运行。冻结时，它把每个文件的校验值写进 `final.json`。正式运行前再算一遍，有一个不同就不运行。一道题都还没答时可以重新冻结，有了答案以后就不行。
+[final.py](../bench/final.py) 负责冻结和正式运行。冻结时，它把每个文件的校验值写进 `final.json`。正式运行前再算一遍，有一个不同就不运行。一道题都还没答时可以重新冻结，有了答案以后就不行。
 
 ### 写出 `changed()`
 
-打开 [final.py](../final.py)，写出 `changed(frozen, now)`。两个参数都是字典，键是文件名，值是校验值。`frozen` 是冻结时的，`now` 是现在的。返回一个列表，每处不同写一行：
+打开 [final.py](../bench/final.py)，写出 `changed(frozen, now)`。两个参数都是字典，键是文件名，值是校验值。`frozen` 是冻结时的，`now` 是现在的。返回一个列表，每处不同写一行：
 
 | 情况 | 写成 |
 | --- | --- |
@@ -688,25 +688,25 @@ python3 -B -m unittest -v test_demo
 先按顺序写冻结过的文件，再写新出现的。没有不同就返回空列表。
 
 ```sh
-python3 -B -m unittest test_final.ChangedTests
+python3 -B -m unittest tests.test_final.ChangedTests
 ```
 
 ### 写下预测，然后冻结
 
-在 [final.py](../final.py) 里找到 `EXPECTED`，把四个 `None` 换成预计每种方法答对几道，从 0 到 8。最终报告会把预测和成绩并排列出。看到结果以后再说早就料到，没有意义，所以要在冻结之前写好。
+在 [final.py](../bench/final.py) 里找到 `EXPECTED`，把四个 `None` 换成预计每种方法答对几道，从 0 到 8。最终报告会把预测和成绩并排列出。看到结果以后再说早就料到，没有意义，所以要在冻结之前写好。
 
 ```sh
-python3 -B final.py freeze
+python3 -B bench/final.py freeze
 ```
 
 ### 故意弄坏一次
 
 原来做对的事，改完代码以后做错了，叫作退化（regression）。正式评测之前要确认：真的发生退化时，这些检查能发现。
 
-在 [rules.py](../rules.py) 的 `decide()` 里，把决定要不要查 `sequence` 的那个 `or` 改成 `and`。先猜 16 道开发题里哪几道会答错，再运行：
+在 [rules.py](../bench/rules.py) 的 `decide()` 里，把决定要不要查 `sequence` 的那个 `or` 改成 `and`。先猜 16 道开发题里哪几道会答错，再运行：
 
 ```sh
-python3 -B batch.py
+python3 -B bench/batch.py
 ```
 
 <details>
@@ -731,7 +731,7 @@ git restore rules.py
 ```
 
 ```sh
-python3 -B final.py
+python3 -B bench/final.py
 ```
 
 测试只能发现已经知道的错误。在副本里给规则加一个开发题碰不到的特例，再更新报告，460 项测试里只有核对冻结记录的那一项发现了它。所以测试和冻结都要有。
@@ -741,22 +741,22 @@ python3 -B final.py
 先看能不能跑。这一条什么都不会运行，也不花钱：
 
 ```sh
-python3 -B final.py
+python3 -B bench/final.py
 ```
 
 正式运行只有一条命令，规则和模型都由它来问。真实模型要写明最多花多少钱才会启用：
 
 ```sh
-.venv/bin/python -B final.py run --spend 2
+.venv/bin/python -B bench/final.py run --spend 2
 ```
 
-- 第一次的答案存进 `results/final/`，以后不再重答。中途断网时，再运行同一条命令，它只补没有答过的题。
+- 第一次的答案存进 `bench/results/final/`，以后不再重答。中途断网时，再运行同一条命令，它只补没有答过的题。
 - 不写 `--spend` 就只有规则答题，报告里的模型写成没有测过。
-- 跑完以后写出 `reports/final.md`。以后可以用 `python3 -B final.py report` 离线重写，不会再问模型。
-- 规则答完以后，[diagnose.py](../diagnose.py) 才允许查看这 8 道题。
+- 跑完以后写出 `reports/final.md`。以后可以用 `python3 -B bench/final.py report` 离线重写，不会再问模型。
+- 规则答完以后，[diagnose.py](../bench/diagnose.py) 才允许查看这 8 道题。
 
 ```sh
-python3 -B -m unittest -v test_final
+python3 -B -m unittest -v tests.test_final
 ```
 
 28 项测试覆盖冻结、只答一次、费用上限、断线以后继续和最终报告。大部分用开发题代替留出题。
@@ -807,7 +807,7 @@ git log --reverse reports/final.md
 | --- | --- | --- |
 | 题目对规则来说 | 没见过 | 见过 |
 | 能说明什么 | 规则遇到新题会怎样 | 有没有哪里变差 |
-| 记在哪里 | [reports/final.md](../reports/final.md)，7/8 | [test_rules.py](../test_rules.py) 的 `RegressionTests` |
+| 记在哪里 | [reports/final.md](../reports/final.md)，7/8 | [test_rules.py](../tests/test_rules.py) 的 `RegressionTests` |
 
 冻结时的规则可以用 `git show dcb80ed:rules.py` 查看。
 
@@ -822,11 +822,11 @@ git log --reverse reports/final.md
 
 **数字节，不要数行数。** 每一帧都以 `A5 5A` 开头。坏帧的内容里如果碰巧也有这两个字节，解码器会以为又来了一帧，把它拆成两行。数行数就会把一个坏帧当成两个。
 
-检查标准答案的 [keycheck.py](../keycheck.py) 也改成了数字节，规则和答案要用同一个定义。
+检查标准答案的 [keycheck.py](../bench/keycheck.py) 也改成了数字节，规则和答案要用同一个定义。
 
 ### 写出新的 `damaged_frames()`
 
-打开 [rules.py](../rules.py)，对每一处做四步：
+打开 [rules.py](../bench/rules.py)，对每一处做四步：
 
 1. 找出 `after` 相同、原因是 `bad_header` 或 `bad_crc` 的所有行，把 `size` 加起来。
 2. 列出前后两帧之间、还在 `missing` 里的序号。
@@ -834,7 +834,7 @@ git log --reverse reports/final.md
 4. 够的话，写下每一行的 `byte`，再写一次 `arrival`，把这些序号从 `remaining` 里去掉。
 
 ```sh
-python3 -B -m unittest test_rules
+python3 -B -m unittest tests.test_rules
 ```
 
 38 项测试覆盖全部规则。修好以前有 6 项失败，W 就在里面。
@@ -855,7 +855,7 @@ python3 -B -m unittest test_rules
 最后的演示要在一份全新的拷贝里做，才能证明没有漏掉文件。新拷贝放在一个空的临时文件夹里，不带数据库、虚拟环境和本机设置。先提交，再关掉网络，然后运行：
 
 ```sh
-folder=$(mktemp -d) && git clone -q . "$folder" && (cd "$folder" && python3 -B demo.py)
+folder=$(mktemp -d) && git clone -q . "$folder" && (cd "$folder" && python3 -B bench/demo.py)
 ```
 
 模型的回答都是重放第一次的记录，不会再问模型。所以没有网络、没有密钥，也能看到全部成绩。代价是它说明不了今天的模型会怎样回答。
@@ -865,7 +865,7 @@ folder=$(mktemp -d) && git clone -q . "$folder" && (cd "$folder" && python3 -B d
 别人能看到的不只是现在的文件，还有 Git 里的每个旧版本。2026-12-26 查过全部历史：没有密钥、邮箱、本机路径，也没有原始串口文件。以后每次跑测试都会再查一遍当前的文件：
 
 ```sh
-python3 -B -m unittest -v test_public
+python3 -B -m unittest -v tests.test_public
 ```
 
 ## 第二十课 · 让别人看懂
@@ -874,7 +874,7 @@ python3 -B -m unittest -v test_public
 
 ### 首页上的话要是真的
 
-很多人只看首页，不会自己运行，所以首页写错了，读的人发现不了。[test_public.py](../test_public.py) 会核对：
+很多人只看首页，不会自己运行，所以首页写错了，读的人发现不了。[test_public.py](../tests/test_public.py) 会核对：
 
 - 示例输出和程序现在真正显示的一样。
 - 表里的数字能从数据里重新数出来。
@@ -892,8 +892,8 @@ python3 -B -m unittest -v test_public
 报告说规则答对了 R。凭什么相信？往回一步一步走，最后会走到开发板发出的那几个字节。
 
 1. **成绩表**　[final.csv](../reports/final.csv) 里有一行是规则和 R，答案是缺 1036 到 1039，还有 1044 到 1047。
-2. **诊断结果**　先运行一次演示 `python3 -B demo.py`，再运行 `python3 -B diagnose.py R --db out/bench.db`。它说 1036 是被第 5 个到达的帧跳过的，位置是字节 192。
-3. **来源**　R 是 Day 8 压力测试的开头。[manifest.csv](../manifest.csv) 写着它的原始文件和校验值。
+2. **诊断结果**　先运行一次演示 `python3 -B bench/demo.py`，再运行 `python3 -B bench/diagnose.py R --db out/bench.db`。它说 1036 是被第 5 个到达的帧跳过的，位置是字节 192。
+3. **来源**　R 是 Day 8 压力测试的开头。[manifest.csv](../bench/manifest.csv) 写着它的原始文件和校验值。
 4. **原始字节**　在那个文件里，从字节 144 开始的是 1035 号，从字节 192 开始的是 1040 号。一帧正好 48 个字节，所以两帧之间没有别的东西。
 
 能肯定的是，1036 到 1039 不在这份记录里。不能肯定的是，开发板有没有发出过它们。要弄清楚，得看开发板自己记下的发送和丢弃次数。
@@ -902,7 +902,7 @@ python3 -B -m unittest -v test_public
 
 所有真机结论都依赖同一个解码程序。它要是读错了，后面的答案会跟着错，而且看不出来。
 
-所以 [recheck.py](../recheck.py) 照着通信协议另写了一遍，不用原来的任何代码，再逐帧比较两边的结果。22 份原始文件一共 224,265 帧，全部一致。同一个错误要在两份互不相干的代码里各犯一次，才会漏掉。
+所以 [recheck.py](../bench/recheck.py) 照着通信协议另写了一遍，不用原来的任何代码，再逐帧比较两边的结果。22 份原始文件一共 224,265 帧，全部一致。同一个错误要在两份互不相干的代码里各犯一次，才会漏掉。
 
 ### 自己的电脑看不出来的问题
 
@@ -924,7 +924,7 @@ path.write_text(text, encoding="utf-8", newline="\n")  # 在哪种系统上写�
 在项目根目录运行下面的命令。11 项测试覆盖提前结束、两次查询、非法操作、证据不被策略改写、决策上限、两种形式的答案和练习界面。它们不评估模型准确率。
 
 ```sh
-python3 -B -m unittest test_lab
+python3 -B -m unittest tests.test_lab
 ```
 
 可以用这个问题检验自己是否讲清了设计。

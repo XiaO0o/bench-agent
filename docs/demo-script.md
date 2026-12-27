@@ -4,7 +4,7 @@ Six short parts with one command each, and 186 words to say. First come two made
 one, and at the end the scores and one mistake. The times are for a calm 135 words a minute, with a second
 for each command.
 
-Run `python3 -B database.py import` once before, because part 3 reads its recording from this database. The
+Run `python3 -B bench/database.py import` once before, because part 3 reads its recording from this database. The
 terminal has to be at least 150 characters wide. Nothing here needs a network.
 
 ## 1 · What it is · 0:00
@@ -21,7 +21,7 @@ The top of the [README](../README.md) is on the screen.
 ## 2 · Same counts, different answers · 0:14
 
 ```sh
-diff -y -W 150 <(python3 -B diagnose.py A) <(python3 -B diagnose.py B)
+diff -y -W 150 <(python3 -B bench/diagnose.py A) <(python3 -B bench/diagnose.py B)
 ```
 
 Point at arrival 5. It is the only frame that differs.
@@ -32,7 +32,7 @@ Point at arrival 5. It is the only frame that differs.
 ## 3 · A real recording without errors · 0:31
 
 ```sh
-python3 -B diagnose.py C
+python3 -B bench/diagnose.py C
 ```
 
 Point at the zeros, then at "Nothing was received".
@@ -43,7 +43,7 @@ Point at the zeros, then at "Nothing was received".
 ## 4 · One command, and the scores · 0:44
 
 ```sh
-python3 -B demo.py
+python3 -B bench/demo.py
 ```
 
 Point at the four scores at the end.
@@ -55,7 +55,7 @@ Point at the four scores at the end.
 ## 5 · The mistake · 1:05
 
 ```sh
-python3 -B diagnose.py W
+python3 -B bench/diagnose.py W
 ```
 
 Point at the two rows of 48 bytes.
@@ -81,5 +81,5 @@ Point at the first two limits.
 | Seven frames, one skipped number, 44 late or never there | `diagnose.py A` and `diagnose.py B` |
 | Zero bytes, no errors, finished normally | `diagnose.py C` |
 | Seven, eight and two of eight | [reports/final.md](../reports/final.md) |
-| Frozen before the final test | [final.json](../final.json), in Git before the first answer |
+| Frozen before the final test | [final.json](../bench/final.json), in Git before the first answer |
 | Two damaged frames in a row, fixed later | [docs/final-review.md](final-review.md) |

@@ -22,7 +22,7 @@ You need Python 3.10 or newer. There is nothing to install, and no board, networ
 Run this in the folder of this file. On Windows the command can be `python` instead of `python3`.
 
 ```sh
-python3 -B demo.py
+python3 -B bench/demo.py
 ```
 
 It builds the database, lets the rules answer, grades every answer, writes both reports to `out/` and
@@ -52,8 +52,8 @@ Case B    42  43  45  45  43  46  47
 ```
 
 In A, number 44 arrives late. In B, it never arrives. The counts cannot tell this apart, so the rules
-look up the order of arrival before they answer. `python3 -B diagnose.py A` shows each step. This is a
-part of its answer:
+look up the order of arrival before they answer. `python3 -B bench/diagnose.py A` shows each step. This
+is a part of its answer:
 
 ```text
   late: A skipped number arrived after a higher one.
@@ -75,11 +75,11 @@ The recordings come from my earlier project, [stm32-sensorbench](https://github.
 
 The real recordings contain no late, repeated or damaged frame, so only made-up cases test these. Made-up
 cases show whether a method reads a pattern correctly, not how often it happens on a real line. The raw
-serial files are not in this repository. [evidence.json](evidence.json) holds what was decoded from
-them, and [manifest.csv](manifest.csv) their hashes. A second parser that shares no code with the first,
-[recheck.py](recheck.py), found the same in all 22 of them. To repeat that, clone
+serial files are not in this repository. [evidence.json](bench/evidence.json) holds what was decoded
+from them, and [manifest.csv](bench/manifest.csv) their hashes. A second parser that shares no code with
+the first, [recheck.py](bench/recheck.py), found the same in all 22 of them. To repeat that, clone
 [stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench) into the same parent folder and run
-`python3 -B recheck.py --root ../stm32-sensorbench`.
+`python3 -B bench/recheck.py --root ../stm32-sensorbench`.
 
 ## How it works
 
@@ -104,20 +104,29 @@ case, where it comes from or the key.
 - Checked by hand with Python 3.12.16 and 3.14.5 on macOS. After each push to GitHub,
   [a workflow](.github/workflows/tests.yml) runs the demo and the tests on Linux with Python 3.10 to 3.14,
   and on Windows and macOS with 3.10 and 3.14.
-- Only the standard library. [live.py](live.py) alone uses a network and needs `anthropic==2.25.0`. No
+- Only the standard library. [live.py](bench/live.py) alone uses a network and needs `anthropic==2.25.0`. No
   command on this page starts it, because every request costs money.
 - The model is `claude-opus-5-6`. All its answers together cost 1.16 dollars.
-- `sensorbench/` holds unchanged copies from the sensor project at revision `93958ff`.
+- `bench/sensorbench/` holds unchanged copies from the sensor project at revision `93958ff`.
+
+## What is where
+
+| Folder | What is in it |
+| --- | --- |
+| [bench](bench) | All programs, the cases and the saved answers |
+| [tests](tests) | The tests of all programs |
+| [reports](reports) | The results, with a chart for each report |
+| [docs](docs) | What each field means, the review by hand and the log |
 
 ## Look further
 
 | To | Run or read |
 | --- | --- |
 | Run all tests, about 10 seconds on a Mac and longer on Windows | `python3 -B -m unittest` |
-| Follow an answer about a real recording back to its byte, after the demo | `python3 -B diagnose.py D --db out/bench.db` |
-| See the case that the rules got wrong | `python3 -B diagnose.py W` |
-| See what the model answered | `python3 -B diagnose.py W --policy tools` |
-| Decide yourself, with prompts in Chinese | `python3 -B diagnose.py A --policy manual` |
+| Follow an answer about a real recording back to its byte, after the demo | `python3 -B bench/diagnose.py D --db out/bench.db` |
+| See the case that the rules got wrong | `python3 -B bench/diagnose.py W` |
+| See what the model answered | `python3 -B bench/diagnose.py W --policy tools` |
+| Decide yourself, with prompts in Chinese | `python3 -B bench/diagnose.py A --policy manual` |
 | Compare the methods on the 16 development cases | [reports/development.md](reports/development.md) |
 | Look up what a field means | [docs/data-contract.md](docs/data-contract.md) |
 | See what version 1.0 contains and how it was checked | [docs/delivery.md](docs/delivery.md) |

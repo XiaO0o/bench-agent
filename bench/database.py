@@ -9,7 +9,7 @@ from pathlib import Path
 from importer import SAMPLES, import_all
 from manifest import MANIFEST
 
-DATABASE = Path(__file__).with_name("bench.db")
+DATABASE = Path(__file__).parents[1] / "bench.db"
 VERSION = 3  # Raise this when the tables change.
 PARTS = ("files", "counts", "sequence", "errors")  # Each has a table of its own.
 

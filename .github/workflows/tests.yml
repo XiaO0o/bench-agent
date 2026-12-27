@@ -29,5 +29,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: python -B demo.py
+      - run: python -B bench/demo.py
       - run: python -B -m unittest

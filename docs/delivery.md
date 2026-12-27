@@ -7,13 +7,13 @@ get fixed.
 
 | Part | Where |
 | --- | --- |
-| A demo that rebuilds everything with one command | [demo.py](../demo.py) |
-| The diagnosis of one recording, with its evidence and its limits | [diagnose.py](../diagnose.py) |
-| The counts of 23 recordings, and what was decoded from their bytes | [samples](../samples/README.md), [manifest.csv](../manifest.csv), [evidence.json](../evidence.json) |
-| 24 cases with their key, 16 to develop with and 8 held out | [cases.json](../cases.json), [answers.json](../answers.json), [held_out](../held_out/cases.json), sealed in [dataset.json](../dataset.json) |
+| A demo that rebuilds everything with one command | [demo.py](../bench/demo.py) |
+| The diagnosis of one recording, with its evidence and its limits | [diagnose.py](../bench/diagnose.py) |
+| The counts of 23 recordings, and what was decoded from their bytes | [samples](../bench/samples/README.md), [manifest.csv](../bench/manifest.csv), [evidence.json](../bench/evidence.json) |
+| 24 cases with their key, 16 to develop with and 8 held out | [cases.json](../bench/cases.json), [answers.json](../bench/answers.json), [held_out](../bench/held_out/cases.json), sealed in [dataset.json](../bench/dataset.json) |
 | Every answer of every method, one row for each case | [development.csv](../reports/development.csv), [final.csv](../reports/final.csv) |
 | The reports, which only count these rows | [development.md](../reports/development.md), [final.md](../reports/final.md) |
-| The first answers to the held-out cases | [rules.json](../results/final/rules.json), [model-1.jsonl](../results/final/model-1.jsonl) |
+| The first answers to the held-out cases | [rules.json](../bench/results/final/rules.json), [model-1.jsonl](../bench/results/final/model-1.jsonl) |
 | The review of these answers by hand | [final-review.md](final-review.md) |
 
 ## How it was checked
@@ -23,8 +23,8 @@ On 2026-12-27, on one Mac:
 | Check | Result |
 | --- | --- |
 | Every command of the README, typed in a fresh copy without a network | All 8 work, one of them with a copy of `stm32-sensorbench` beside it. The demo makes the same 6 report files as in `reports` |
-| All tests in 4 fresh copies: a folder with a Chinese name, Windows line endings, Python 3.12.16, and an export without Git | 488 tests in each, none failed. One of them is skipped, because it is about the time before the final evaluation |
-| All 22 raw files read again by [recheck.py](../recheck.py), a second parser that was written from the protocol and shares no code with the first | The same 224,265 frames, 412 skipped numbers and 77 leftover bytes |
+| All tests in 4 fresh copies: a folder with a Chinese name, Windows line endings, Python 3.12.16, and an export without Git | 489 tests in each, none failed. One of them is skipped, because it is about the time before the final evaluation |
+| All 22 raw files read again by [recheck.py](../bench/recheck.py), a second parser that was written from the protocol and shares no code with the first | The same 224,265 frames, 412 skipped numbers and 77 leftover bytes |
 
 After each push to GitHub, [a workflow](../.github/workflows/tests.yml) repeats the demo and the tests on
 Linux with Python 3.10 to 3.14, and on Windows and macOS with 3.10 and 3.14. The page
@@ -41,9 +41,9 @@ The final report counts case R as right for the rules. This is the way back to t
 
 1. The row of the rules and R in [final.csv](../reports/final.csv) has the answer: the numbers 1036 to 1039
    and 1044 to 1047 are missing.
-2. After the demo, `python3 -B diagnose.py R --db out/bench.db` shows what this rests on. Number 1036 is
+2. After the demo, `python3 -B bench/diagnose.py R --db out/bench.db` shows what this rests on. Number 1036 is
    `in no valid frame (skipped by arrival 5, raw: byte 192)`.
-3. R is the start of the recording `day8/stress-b`. [manifest.csv](../manifest.csv) names its raw file,
+3. R is the start of the recording `day8/stress-b`. [manifest.csv](../bench/manifest.csv) names its raw file,
    `results/day8/stress/raw.bin`, and the hash of it.
 4. In that file, the fourth frame starts at byte 144 and the fifth at byte 192. A frame has 48 bytes, so
    nothing lies between them. Bytes 10 to 13 of a frame hold its number, the lowest byte first:

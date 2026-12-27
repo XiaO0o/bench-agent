@@ -14,12 +14,13 @@ from cases import CASES
 from findings import CAUSES, FINDINGS, seen_at
 from grade import OUTCOMES, check, grade, main, outcome
 from importer import read_object
+from model import RESULTS
 
 SEEN, ANSWERS = read_object(CASES), load_answers()
 KEY = {name: answer["claims"] for name, answer in ANSWERS.items()}
 BOTH = ("sequence", "errors")
 PASSED = {"findings": True, "evidence": True, "no_cause": True}
-RULES, MODEL = Path("results/d09-rules-development.json"), Path("results/d11-opus-ab.jsonl")
+RULES, MODEL = RESULTS / "d09-rules-development.json", RESULTS / "d11-opus-ab.jsonl"
 
 # Four answers to case I, scored by hand before the grader was written: what was looked up, the
 # answer, and whether it passes on findings, evidence and causes.

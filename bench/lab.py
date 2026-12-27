@@ -13,7 +13,8 @@ TOOLS = {"sequence": "查到达顺序", "errors": "查错误明细"}
 def get_case(case_id):
     cases = json.loads(DATA.read_text(encoding="utf-8"))
     if case_id not in cases:
-        raise SystemExit(f"请选择 {min(cases)} 到 {max(cases)} 中的一个字母，例如 python3 agent.py B")
+        raise SystemExit(f"请选择 {min(cases)} 到 {max(cases)} 中的一个字母，"
+                         "例如 python3 bench/agent.py B")
     return cases[case_id]
 
 

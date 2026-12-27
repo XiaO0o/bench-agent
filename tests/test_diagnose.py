@@ -19,7 +19,7 @@ from importer import import_all
 from model import QUERIES, RESULTS, build_request
 from rules import CHECKS, judge
 from simulator import replay
-from test_model import answers
+from tests.test_model import answers
 
 SAVED = RESULTS / "d11-opus-ab.jsonl"
 CLEAN = {"raw_bytes": 480, "frames": 10} | dict.fromkeys(CHECKS, 0)
@@ -241,7 +241,7 @@ class DiagnoseTests(unittest.TestCase):
             code, text = self.run_main(name, db="empty.db")
             self.assertEqual(code, 1)
             self.assertIn(f"Nothing was diagnosed: the database has no capture {wanted}. ", text)
-            self.assertIn("python3 -B database.py import", text)
+            self.assertIn("python3 -B bench/database.py import", text)
 
     def test_a_database_that_cannot_be_trusted_is_refused(self):
         self.fill(self.folder / "changed.db")
@@ -364,7 +364,7 @@ class DiagnoseTests(unittest.TestCase):
     def test_nothing_that_could_use_a_network_is_loaded(self):
         code = "import sys, diagnose; print({'live', 'anthropic'} & set(sys.modules))"
         done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True,
-                              encoding="utf-8", cwd=Path(__file__).parent)
+                              encoding="utf-8", cwd=Path(database.__file__).parent)
         self.assertEqual(done.stdout, "set()\n", done.stderr)
 
 

@@ -23,7 +23,7 @@ from grade import read_saved
 from model import QUERIES, RESULTS, VERSIONS, build_request
 from report import make_rows, read_rows
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parents[1]
 VERSION, SEEN, KEY = load_cases()
 METHODS = ["rules", *(f"claude-opus-5-6, {name} version" for name in VERSIONS)]
 GUESS = {"rules": 15, "summary": 5, "tools": 14, "reworded": 16}
@@ -318,7 +318,7 @@ class HeldOutTests(unittest.TestCase):
                 " for module in sys.modules.values() if getattr(module, '__file__', None)"
                 " and here in Path(module.__file__).parents})")
         done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True,
-                              encoding="utf-8", cwd=HERE)
+                              encoding="utf-8", cwd=HERE / "bench")
         self.assertEqual(done.returncode, 0, done.stderr)
         return {name for name in done.stdout.split() if not name.startswith(".venv/")}
 

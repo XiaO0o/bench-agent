@@ -15,7 +15,8 @@ from unittest.mock import patch
 import demo
 from demo import run_steps
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parents[1]
+PROGRAMS = HERE / "bench"
 
 
 class RunStepsTests(unittest.TestCase):
@@ -177,7 +178,7 @@ class DemoTests(unittest.TestCase):
         code = ("import sys, pathlib, demo; demo.OUT = pathlib.Path(sys.argv[1]); demo.main();"
                 "print({'live', 'anthropic'} & set(sys.modules))")
         done = subprocess.run([sys.executable, "-B", "-c", code, str(self.out)],
-                              capture_output=True, encoding="utf-8", cwd=HERE)
+                              capture_output=True, encoding="utf-8", cwd=PROGRAMS)
         self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "set()"),
                          done.stderr)
 
@@ -186,7 +187,7 @@ class OtherComputersTests(unittest.TestCase):
     def test_an_old_python_is_told_what_is_needed(self):
         code = "import sys; sys.version_info = (3, 9, 6, 'final', 0); import demo"
         done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True,
-                              encoding="utf-8", cwd=HERE)
+                              encoding="utf-8", cwd=PROGRAMS)
         self.assertEqual(done.returncode, 1)
         self.assertIn("This needs Python 3.10 or newer. This is Python 3.9.6", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
@@ -194,8 +195,9 @@ class OtherComputersTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git"), "Git is not on this computer")
     def test_git_keeps_the_line_endings_that_the_hashes_need(self):
         settings = {name: value for name, value in os.environ.items() if name[:4] != "GIT_"}
-        names = ["cases.json", "evidence.json", "manifest.csv", "rules.py", "held_out/cases.json",
-                 "reports/development.md", "samples/results/day7/summary.json"]
+        names = ["bench/cases.json", "bench/evidence.json", "bench/manifest.csv", "bench/rules.py",
+                 "bench/held_out/cases.json", "reports/development.md",
+                 "bench/samples/results/day7/summary.json", "bench/sensorbench/decoder.py"]
         with tempfile.TemporaryDirectory() as folder:
             def git(*words):
                 return subprocess.run(["git", "-C", folder, *words], capture_output=True,
@@ -206,11 +208,12 @@ class OtherComputersTests(unittest.TestCase):
             found = [line.split(": ")[1:] for line in
                      git("check-attr", "eol", "text", "--", *names).splitlines()]
             endings = [tuple(dict(found[at:at + 2]).values()) for at in range(0, len(found), 2)]
-        self.assertEqual(endings[:-1], [("lf", "auto")] * 6)
-        self.assertEqual(endings[-1][1], "unset", "a copied record stays byte for byte")
+        self.assertEqual(endings[:6], [("lf", "auto")] * 6)
+        self.assertEqual([text for _, text in endings[6:]], ["unset"] * 2,
+                         "a copied file stays byte for byte")
 
     def test_the_pinned_package_is_the_one_that_the_saved_runs_used(self):
-        pinned = [line for line in (HERE / "requirements-live.txt").read_text(
+        pinned = [line for line in (PROGRAMS / "requirements-live.txt").read_text(
             encoding="utf-8").splitlines() if not line.startswith("#")]
         used = {json.loads(file.read_text(encoding="utf-8").split("\n")[0])["package"]
                 for file in demo.report.RESULTS.glob("*.jsonl")}

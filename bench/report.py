@@ -19,7 +19,7 @@ from findings import write_out
 from grade import OUTCOMES, grade, read_runs
 from model import EXPECTED, MODEL, QUERIES, RESULTS, VERSIONS, sent
 
-REPORTS = Path(__file__).with_name("reports")
+REPORTS = Path(__file__).parents[1] / "reports"
 
 # Each method in a few words.
 ABOUT = {"rules": "Rules written by hand",
@@ -30,8 +30,8 @@ ABOUT = {"rules": "Rules written by hand",
 REPORT = """\
 # Results on the development cases
 
-Made by `python3 -B report.py` from version {version} of the dataset. Every number is counted from
-[development.csv](development.csv), which has one row for each method and case.
+Made by `python3 -B bench/report.py` from version {version} of the dataset. Every number is counted
+from [development.csv](development.csv), which has one row for each method and case.
 
 The rules were written with these cases in view, so their score says little about new
 recordings. The held-out cases were not used.
@@ -114,10 +114,10 @@ Two things were fixed before the reworded version was asked.
 
 ## How to trace a number
 
-- `python3 -B diagnose.py D` shows what the rules saw in case D, and which bytes of the recording
-  show it.
-- The folder [results](../results) holds every request to the model and every reply.
-- The rules are the version of [rules.py](../rules.py) with sha256 `{code}`.
+- `python3 -B bench/diagnose.py D` shows what the rules saw in case D, and which bytes of the
+  recording show it.
+- The folder [results](../bench/results) holds every request to the model and every reply.
+- The rules are the version of [rules.py](../bench/rules.py) with sha256 `{code}`.
 """
 
 

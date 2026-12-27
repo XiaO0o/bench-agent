@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+import sensorbench
 from decode import decode, main, to_segments
 from importer import import_all
 from manifest import register_file, to_csv
@@ -217,7 +218,7 @@ class CopyTests(unittest.TestCase):
             "timing.py": "f960e44fd4a19abeae81a89f33d56176386e8b55f1e37a6a103e1843f8d6c9b6",
         }.items():
             with self.subTest(file=name):
-                file = Path(__file__).with_name("sensorbench") / name
+                file = Path(sensorbench.__file__).with_name(name)
                 self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(), sha256)
 
 

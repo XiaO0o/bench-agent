@@ -22,7 +22,8 @@ import demo
 import diagnose
 import held_out
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).parents[1]
+PROGRAMS = HERE / "bench"
 PRIVATE = {
     "a key": r"sk-ant-\w|-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_\w{20}|\bAKIA[0-9A-Z]{16}",
     "a mail address": r"[\w.+-]+@[\w-]+\.[a-z]{2,}",
@@ -58,7 +59,7 @@ class PublicTests(unittest.TestCase):
             capture_output=True, encoding="utf-8", cwd=HERE, env=settings,
             check=True).stdout.split("\0")
         names = [name for name in names if name and (HERE / name).is_file()]
-        self.assertIn("test_public.py", names)
+        self.assertIn("tests/test_public.py", names)
         self.assertEqual([name for name in names if re.search(STAY_HERE, name)], [])
         found = {name: private_parts((HERE / name).read_bytes().decode("utf-8", errors="replace"))
                  for name in names}
@@ -76,7 +77,7 @@ class LineEndingTests(unittest.TestCase):
     def test_files_have_the_same_line_endings_on_every_system(self):
         """Windows ends a line with two characters, unless the program says how a line ends."""
         silent = set()
-        for path in {*HERE.glob("*.py")} - {*HERE.glob("test_*.py")}:
+        for path in PROGRAMS.glob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Call) and writes_text(node) and (
                         "newline" not in {word.arg for word in node.keywords}):
@@ -88,7 +89,7 @@ class LineEndingTests(unittest.TestCase):
 
 class LinkTests(unittest.TestCase):
     def test_every_link_leads_to_something_that_is_published(self):
-        documents = [HERE / "README.md", HERE / "samples" / "README.md",
+        documents = [HERE / "README.md", PROGRAMS / "samples" / "README.md",
                      *(HERE / "docs").glob("*.md"), *(HERE / "reports").glob("*.md")]
         broken, checked = [], 0
         for document in documents:
@@ -109,6 +110,14 @@ class LinkTests(unittest.TestCase):
                     broken.append(f"{document.name}: {link}")
         self.assertEqual(broken, [])
         self.assertGreater(checked, 50)
+
+    def test_every_program_that_another_one_names_is_there(self):
+        absent = {(path.name, name) for path in PROGRAMS.glob("*.py") for name in re.findall(
+            r"python3 (?:-B )?(\S+\.py)", path.read_text(encoding="utf-8"))
+            if not (HERE / name).is_file()}
+        # The first lines of these two name them as seen from their own folder. Neither has
+        # changed since the final evaluation was frozen.
+        self.assertEqual(absent, {("agent.py", "agent.py"), ("grade.py", "grade.py")})
 
 
 class ReadmeTests(unittest.TestCase):
@@ -146,8 +155,8 @@ class ReadmeTests(unittest.TestCase):
                      if (row["method"], row["kind"]) == ("rules", kind)]
             return f"{sum(found)} of {len(found)} right"
 
-        captures = {row["run_key"]: row["source_group"] for row in rows("manifest.csv")}
-        decoded = json.loads((HERE / "evidence.json").read_text(encoding="utf-8")).values()
+        captures = {row["run_key"]: row["source_group"] for row in rows("bench/manifest.csv")}
+        decoded = json.loads((PROGRAMS / "evidence.json").read_text(encoding="utf-8")).values()
         made_up = [*cases.MADE_UP.values(), *held_out.MADE_UP.values()]
         dollars = sum(float(row["dollars"]) for name in ("development", "final")
                       for row in rows(f"reports/{name}.csv"))
@@ -190,7 +199,8 @@ class DeliveryTests(unittest.TestCase):
         reason, = re.findall(r"Number 1036 is\s+`(.*?)`", text, re.S)
         self.assertIn(f"number 1036: {' '.join(reason.split())}", output.getvalue())
 
-        found = json.loads((HERE / "evidence.json").read_text(encoding="utf-8"))["day8/stress-b"]
+        decoded = json.loads((PROGRAMS / "evidence.json").read_text(encoding="utf-8"))
+        found = decoded["day8/stress-b"]
         shown = re.findall(r"^byte (\d+)   ([0-9A-F ]+)   number (\d+)$", text, re.M)
         self.assertEqual(len(shown), 2)
         for offset, start, number in shown:
@@ -223,7 +233,8 @@ class FreshCopyTests(unittest.TestCase):
         text = "".join((self.copy / name).read_text(encoding="utf-8")
                        for name in ("README.md", "docs/delivery.md"))
         commands = list(dict.fromkeys(re.findall(r"python3 -B ([^`\n]+)", text)))
-        self.assertLessEqual({"-m unittest", "diagnose.py R --db out/bench.db"}, set(commands))
+        self.assertLessEqual({"-m unittest", "bench/diagnose.py R --db out/bench.db"},
+                             set(commands))
         for command in commands:
             if command == "-m unittest":  # It would start this test again.
                 continue
@@ -236,8 +247,8 @@ class FreshCopyTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "one command needs bash")
     def test_every_command_of_the_tour_shows_what_is_said(self):
         text = (self.copy / "docs" / "demo-script.md").read_text(encoding="utf-8")
-        self.assertIn("`python3 -B database.py import` once before", text)
-        self.assertEqual(self.type_in("database.py", "import").returncode, 0)
+        self.assertIn("`python3 -B bench/database.py import` once before", text)
+        self.assertEqual(self.type_in("bench/database.py", "import").returncode, 0)
         for command, words in zip(re.findall(r"```sh\n(.*?)\n```", text, re.S), (
                 ["what do its bytes prove"],
                 ["arrival 5              number 44", "arrival 5              number 43", "  late:",

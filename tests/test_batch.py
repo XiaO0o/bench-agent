@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
+import rules
 from answers import load_answers
 from batch import compare, main, run_case
 from cases import CASES
@@ -149,7 +150,8 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([record["case"] for record in result["cases"]], list(SEEN))
         self.assertEqual(result["cases"][2]["differs"], ["left out no_bytes: count raw_bytes"])
         self.assertEqual((result["policy"], result["dataset"]), ("rules", 1))
-        self.assertEqual(result["policy_sha256"], sha256(Path("rules.py").read_bytes()).hexdigest())
+        self.assertEqual(result["policy_sha256"],
+                         sha256(Path(rules.__file__).read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":

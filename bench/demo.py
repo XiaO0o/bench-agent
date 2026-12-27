@@ -17,7 +17,7 @@ import final
 import grade
 import report
 
-OUT = Path(__file__).with_name("out")
+OUT = Path(__file__).parents[1] / "out"
 REPORT_FILES = ("development.csv", "development.md", "development.svg",
                 "final.csv", "final.md", "final.svg")
 MADE = ("bench.db", "rules.json", *REPORT_FILES, "log.txt")
@@ -111,7 +111,8 @@ def main():
         print("\nThe final evaluation on new cases, from the answers that were saved then:",
               *scores, sep="\n  ")
     print(f"\nEverything is in {OUT.name}, and all that the steps printed is in {OUT.name}/log.txt"
-          f"\nTo see what an answer rests on: python3 -B diagnose.py D --db {OUT.name}/bench.db")
+          f"\nTo see what an answer rests on: "
+          f"python3 -B bench/diagnose.py D --db {OUT.name}/bench.db")
     return 0
 
 

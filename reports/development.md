@@ -1,7 +1,7 @@
 # Results on the development cases
 
-Made by `python3 -B report.py` from version 1 of the dataset. Every number is counted from
-[development.csv](development.csv), which has one row for each method and case.
+Made by `python3 -B bench/report.py` from version 1 of the dataset. Every number is counted
+from [development.csv](development.csv), which has one row for each method and case.
 
 The rules were written with these cases in view, so their score says little about new
 recordings. The held-out cases were not used.
@@ -133,7 +133,7 @@ Every method ran every planned case.
 
 ## How to trace a number
 
-- `python3 -B diagnose.py D` shows what the rules saw in case D, and which bytes of the recording
-  show it.
-- The folder [results](../results) holds every request to the model and every reply.
-- The rules are the version of [rules.py](../rules.py) with sha256 `41990387320368a98bdbfceea6853fc7bb5aed0d440f30df2625380f0d695e5c`.
+- `python3 -B bench/diagnose.py D` shows what the rules saw in case D, and which bytes of the
+  recording show it.
+- The folder [results](../bench/results) holds every request to the model and every reply.
+- The rules are the version of [rules.py](../bench/rules.py) with sha256 `41990387320368a98bdbfceea6853fc7bb5aed0d440f30df2625380f0d695e5c`.

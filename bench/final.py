@@ -44,9 +44,9 @@ EXPECTED = {"rules": 7, "summary": 2, "tools": 7, "reworded": 7}
 REPORT = """\
 # Results of the final evaluation
 
-Made by `python3 -B final.py report` from the answers in [results/final](../results/final). Every
-number about these cases is counted from [final.csv](final.csv), which has one row for each method
-and case. All times are in UTC.
+Made by `python3 -B bench/final.py report` from the answers in
+[results/final](../bench/results/final). Every number about these cases is counted from
+[final.csv](final.csv), which has one row for each method and case. All times are in UTC.
 
 These {planned} cases were held out until everything below was frozen. The person who wrote the
 rules and the new words for the model had not opened them. They were prepared by an AI assistant,
@@ -57,8 +57,8 @@ model under test is a Claude model too, so the cases may suit it.
 
 ## What was fixed before
 
-Frozen on {frozen} in [final.json](../final.json), before any of these cases had an answer. The
-run does not start if one of these files is different.
+Frozen on {frozen} in [final.json](../bench/final.json), before any of these cases had an
+answer. The run does not start if one of these files is different.
 
 {conditions}
 
@@ -68,8 +68,8 @@ Two things were corrected after the run. No answer and no score in this report c
 
 - The first version of this report counted case R as made up. R is a part of a recording.
 - The rules got case W wrong and were fixed later. The answers here are those of the frozen rules.
-  The [tests](../test_rules.py) use these cases to check the fixed rules, but the cases are not new
-  any more. So the fixed rules have no score on new cases.
+  The [tests](../tests/test_rules.py) use these cases to check the fixed rules, but the cases are
+  not new any more. So the fixed rules have no score on new cases.
 
 `git log --reverse reports/final.md` lists all versions of this report, the first one at the top.
 
@@ -145,13 +145,14 @@ making. A case gets better or worse by the same rule as in the
 
 ## How to trace a number
 
-- `python3 -B diagnose.py CASE` shows what the rules saw in a case, and which bytes of the
+- `python3 -B bench/diagnose.py CASE` shows what the rules saw in a case, and which bytes of the
   recording show it. With `--policy reworded` it repeats the saved answer of the model.
-- The folder [results/final](../results/final) holds the answers of the rules, and each request
-  to the model with its reply.
+- The folder [results/final](../bench/results/final) holds the answers of the rules, and each
+  request to the model with its reply.
 - The [review by hand](../docs/final-review.md) says how each case was checked against its
   evidence, and why the rules got W wrong.
-- `git log -1 final.json` names the commit that holds all frozen files.
+- `git log --diff-filter=A -- final.json` names the commit that froze these files. They were in the
+  main folder then.
 """
 
 

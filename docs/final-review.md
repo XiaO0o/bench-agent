@@ -1,7 +1,7 @@
 # The final evaluation, checked by hand
 
 The author of the rules opened the 8 held-out cases for the first time after every method had
-answered them, and then checked each one against its evidence, which `python3 -B diagnose.py CASE`
+answered them, and then checked each one against its evidence, which `python3 -B bench/diagnose.py CASE`
 shows. The answers were on the screen by then, so this is a check and not a second blind answer. The
 scores are in [the report](../reports/final.md).
 
@@ -45,7 +45,7 @@ all these frames did arrive. If they make less, all the numbers stay missing, be
 tell which one arrived. Counting the rows instead would be wrong: the decoder can split one damaged
 frame into two rows.
 
-The fixed rules get all 8 cases right, and [test_rules.py](../test_rules.py) checks this. But these
+The fixed rules get all 8 cases right, and [test_rules.py](../tests/test_rules.py) checks this. But these
 cases are no longer new to them. They can only show that something got worse. How well the fixed
 rules do on new recordings is not known.
 

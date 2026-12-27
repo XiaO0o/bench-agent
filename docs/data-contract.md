@@ -2,11 +2,11 @@
 
 Version 1.0, December 27, 2026. It covers runs, counts, files, evidence, diagnosis cases, grades,
 the comparison of methods, what a model is sent and how a report leads back to its sources.
-[manifest.py](../manifest.py) registers the files of all 23 captures and
-[decode.py](../decode.py) decodes their raw bytes. [importer.py](../importer.py) checks
-both against the source records, and [database.py](../database.py) keeps the result in
-SQLite. [diagnose.py](../diagnose.py) lets the rules or a saved model run diagnose one record
-and prints every step. [report.py](../report.py) compares all methods on the same cases.
+[manifest.py](../bench/manifest.py) registers the files of all 23 captures and
+[decode.py](../bench/decode.py) decodes their raw bytes. [importer.py](../bench/importer.py) checks
+both against the source records, and [database.py](../bench/database.py) keeps the result in
+SQLite. [diagnose.py](../bench/diagnose.py) lets the rules or a saved model run diagnose one record
+and prints every step. [report.py](../bench/report.py) compares all methods on the same cases.
 
 Every diagnosis must lead back to the recording it came from. This page fixes
 what the data platform keeps for each recording and how it marks values that
@@ -56,7 +56,7 @@ and 11 are for development. No board boot spans two days, so none ends up on bot
 sides. Day 8 has the only real gap and Day 10 has healthy recordings, so a method
 that always reports a fault cannot score well. The counts of these days were known
 before the split. Held out therefore means unused for tuning, not unseen.
-`diagnose.py` refuses held-out runs until `results/final/rules.json` exists.
+`diagnose.py` refuses held-out runs until `bench/results/final/rules.json` exists.
 
 The import works out `capture_state` from the counts and never accepts it as input.
 
@@ -140,7 +140,7 @@ Stored in the table `artifacts`, one row for each file of a run.
 | `memory` | Board counters read over the debug probe after a Day 7 or Day 8 capture |
 
 The states describe the archive as it was registered in
-[manifest.csv](../manifest.csv). They stay the same on a computer that only has the
+[manifest.csv](../bench/manifest.csv). They stay the same on a computer that only has the
 bundled samples. The import refuses a file that differs from its hash in the manifest.
 
 Two different files may share a hash. The `errors.csv` files of the Day 6 replay and the Day 8
@@ -148,11 +148,11 @@ overload run both contain only a header line.
 
 ## Evidence
 
-[decode.py](../decode.py) reads every archived raw file once and writes
-[evidence.json](../evidence.json). Later steps need neither the raw files nor SensorBench,
+[decode.py](../bench/decode.py) reads every archived raw file once and writes
+[evidence.json](../bench/evidence.json). Later steps need neither the raw files nor SensorBench,
 which matters because raw files stay out of this repository. The decoder in
-[sensorbench/](../sensorbench/__init__.py) is an unchanged copy, checked by its hash.
-[recheck.py](../recheck.py) reads the raw files a second time, with a parser of its own that was
+[sensorbench/](../bench/sensorbench/__init__.py) is an unchanged copy, checked by its hash.
+[recheck.py](../bench/recheck.py) reads the raw files a second time, with a parser of its own that was
 written from the protocol. It compares everything except the labels `event` and `reason`, which
 are words of the decoder.
 
@@ -225,7 +225,7 @@ A diagnosis policy, whether a rule or a model, sees the question, the counts bel
 the evidence it asked for. The question is always the same, because a question about a gap
 would hint at one. The policy never sees `run_key`, `run_id`, `source_kind`,
 `source_group` or a file path. Every source gets the same names, because a different
-format would give the source away. [evidence.py](../evidence.py) builds this view.
+format would give the source away. [evidence.py](../bench/evidence.py) builds this view.
 
 | Name | Meaning | Days 7 and 8 | Day 9 | Days 10 and 11 |
 |---|---|---|---|---|
@@ -262,7 +262,7 @@ can mislead.
 
 A policy returns one action at a time: `sequence`, `errors` or an answer. An answer maps each
 finding to the places that show it, such as `{"late": ["arrival 5"], "repeated": ["arrival 4"]}`.
-[findings.py](../findings.py) lists the findings, and the section on answers below explains them.
+[findings.py](../bench/findings.py) lists the findings, and the section on answers below explains them.
 
 | Place | Points to |
 |---|---|
@@ -279,7 +279,7 @@ and has no time limit.
 
 ## Record of a run
 
-[batch.py](../batch.py) lets the rules answer the development cases and keeps one record for each.
+[batch.py](../bench/batch.py) lets the rules answer the development cases and keeps one record for each.
 
 | Field | Meaning |
 |---|---|
@@ -306,17 +306,17 @@ A run stops at the first of these failures:
 | `no_reply` | Its model service sent no reply that can be used |
 | `over_budget` | Its next request could cost more money than was left |
 
-[simulator.py](../simulator.py) acts out each of them with fixed actions. This shows that the
+[simulator.py](../bench/simulator.py) acts out each of them with fixed actions. This shows that the
 loop works, so its runs never count as results.
 
-Nothing runs if a case or an answer differs from the frozen [dataset.json](../dataset.json).
+Nothing runs if a case or an answer differs from the frozen [dataset.json](../bench/dataset.json).
 `--save` writes the records to a new file, with the dataset version and the hash of the rules.
 A saved file always holds all cases and is never overwritten.
 
 ## What a model is sent
 
-[model.py](../model.py) builds every request and [live.py](../live.py) sends it.
-`python3 -B model.py A` prints all of it for one case and sends nothing.
+[model.py](../bench/model.py) builds every request and [live.py](../bench/live.py) sends it.
+`python3 -B bench/model.py A` prints all of it for one case and sends nothing.
 
 | Part of a request | `summary` | `tools` | `reworded` |
 |---|---|---|---|
@@ -373,7 +373,7 @@ The text of a service error can name the account, so it is shown on the screen b
 
 ## Report of a diagnosis
 
-`python3 -B diagnose.py D` diagnoses one record and prints each step: the counts, every query and
+`python3 -B bench/diagnose.py D` diagnoses one record and prints each step: the counts, every query and
 the answer. A record is a development case, or a development capture in the database.
 
 | `--policy` | Who decides |
@@ -391,7 +391,7 @@ The scope and the source next to each count are for the reader. The policy gets 
 `--words` adds what the model wrote before each step. The service sends a summary of the
 thinking, never all of it, so these words hint at a reason and prove nothing.
 
-[locate.py](../locate.py) leads each place of an answer back to its source.
+[locate.py](../bench/locate.py) leads each place of an answer back to its source.
 
 | Place | What the report adds |
 |---|---|
@@ -424,7 +424,7 @@ nothing about timing, or about frames lost before the first or after the last on
 ## Cases and answers
 
 A case holds the question, the counts and both kinds of evidence, in the form that a policy
-sees. It does not say where it comes from. [cases.py](../cases.py) builds the case files and
+sees. It does not say where it comes from. [cases.py](../bench/cases.py) builds the case files and
 prints the origins.
 
 | Cases | Side | Made from | Groups |
@@ -441,7 +441,7 @@ before the next capture, and that restarts the board. The development captures s
 repeat, damaged frame or restart, so cases with these faults are made up. They pass through the
 same decoder as a recording.
 
-[cases.json](../cases.json) and [answers.json](../answers.json) hold the development side. The
+[cases.json](../bench/cases.json) and [answers.json](../bench/answers.json) hold the development side. The
 held-out side is in the folder `held_out`. Whoever writes or tunes a policy must not open it
 before the final evaluation, and Git leaves its content out of every diff.
 
@@ -471,14 +471,14 @@ The places also tell which queries an answer needs. `arrival` and `number` need 
 `byte` needs `errors`, and `count` needs neither. 4 of the 16 development cases can be answered
 from the counts alone.
 
-[keycheck.py](../keycheck.py) checks an answer key. Every place has to exist and show what its
+[keycheck.py](../bench/keycheck.py) checks an answer key. Every place has to exist and show what its
 claim says, and nothing unusual in the evidence may be left out. It refuses a case in which more
 numbers were skipped than damaged frames lie there, because nobody can tell which one is missing.
 It takes the number of damaged frames from their bytes.
 
 ## Grades
 
-[grade.py](../grade.py) grades the answers that `batch.py` and `live.py` saved. Each answer gets
+[grade.py](../bench/grade.py) grades the answers that `batch.py` and `live.py` saved. Each answer gets
 three marks.
 
 | Mark | Passed if |
@@ -512,7 +512,7 @@ for this mistake have to fail.
 
 ## Comparison of methods
 
-`python3 -B report.py` makes every case again and stops if one differs from the frozen version.
+`python3 -B bench/report.py` makes every case again and stops if one differs from the frozen version.
 Then the rules answer, and the answers of the model are read from all files in `results` that
 `live.py` saved. The result is [development.csv](../reports/development.csv), with one row for
 each method and each planned case.
@@ -531,7 +531,7 @@ each method and each planned case.
 | `ran` | `this run`, or the day on which the model was asked |
 
 [development.md](../reports/development.md) is counted from the rows of this file and from
-nothing else, so every total can be counted again. [chart.py](../chart.py) draws
+nothing else, so every total can be counted again. [chart.py](../bench/chart.py) draws
 [development.svg](../reports/development.svg) from the same rows.
 
 - Every method has the same plan. A case that was not run keeps its row and stays in the total.
@@ -563,7 +563,7 @@ reworded version was asked.
 
 ## Dataset version
 
-[dataset.json](../dataset.json) freezes version 1. It has the hashes of the manifest and the
+[dataset.json](../bench/dataset.json) freezes version 1. It has the hashes of the manifest and the
 decoded evidence, and one row for each of the 24 cases. The hashes of these two files cover every
 byte, so `.gitattributes` gives text files the same line endings on every system.
 
@@ -574,7 +574,7 @@ byte, so `.gitattributes` gives text files the same line endings on every system
 | `group`, `source` | Board boot or template, and the capture or template it was made from |
 | `input_sha256`, `answer_sha256` | Hashes of what a policy sees and of the answer key |
 
-[dataset.py](../dataset.py) builds a new database, makes every case from it again and compares
+[dataset.py](../bench/dataset.py) builds a new database, makes every case from it again and compares
 the result with the files. It reports a problem if
 
 - a file is missing or cannot be read,
@@ -592,7 +592,7 @@ for the person who writes the rules.
 
 ## Final evaluation
 
-[final.py](../final.py) lets every method answer the held-out cases once. Before that, it freezes
+[final.py](../bench/final.py) lets every method answer the held-out cases once. Before that, it freezes
 the 14 files that decide the result in `final.json`.
 
 | Field | Meaning |
@@ -603,7 +603,7 @@ the 14 files that decide the result in `final.json`.
 Nothing runs if one of these files is different. They can be frozen again as long as no held-out
 case has an answer. After that, the report names every file that changed.
 
-| File in `results/final` | Content |
+| File in `bench/results/final` | Content |
 |---|---|
 | `rules.json` | The answers of the rules, as `batch.py` saves them, with the time in `started` |
 | `model-1.jsonl` | The requests, replies and answers of the model, as `live.py` saves them |

@@ -15,7 +15,7 @@ from batch import SECONDS, compare, run_case
 from dataset import load_cases, load_frozen
 from live import APPROVED, asked, connect, main
 from model import MODEL, QUERIES, RESULTS, VERSIONS, Budget, ask_model, build_request, offer
-from test_model import answers, looks_up, says
+from tests.test_model import answers, looks_up, says
 
 
 class AnthropicError(Exception):

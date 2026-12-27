@@ -48,7 +48,7 @@ def find(name, path):
             run = load_run(db, run_key)
         if run is None:
             raise ValueError(f"the database has no capture {run_key}. To store all registered "
-                             "ones, run: python3 -B database.py import")
+                             "ones, run: python3 -B bench/database.py import")
         if run["split"] == "held_out" and closed:
             raise ValueError(f"{name} is held out until the final evaluation")
         run = part_of(run, *part) if part else run
@@ -153,7 +153,7 @@ def sources(run):
     """List the files behind a record, with the hash that tells which content was read."""
     if "files" not in run:
         return []
-    lines = ["", "Sources in SensorBench (samples/ has a copy of the JSON records)"]
+    lines = ["", "Sources in SensorBench (bench/samples has a copy of the JSON records)"]
     for role in ("summary", "raw"):
         file = run["files"][role]
         lines += ([f"  {role}: never archived"] if file["path"] is None else
