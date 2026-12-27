@@ -75,7 +75,9 @@ The real recordings contain no late, repeated or damaged frame, so only made-up 
 cases show whether a method reads a pattern correctly, not how often it happens on a real line. The raw
 serial files are not in this repository. [evidence.json](evidence.json) holds what was decoded from
 them, and [manifest.csv](manifest.csv) their hashes. A second parser that shares no code with the first,
-[recheck.py](recheck.py), found the same in all 22 of them.
+[recheck.py](recheck.py), found the same in all 22 of them. To repeat that, clone
+[stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench) into the same parent folder and run
+`python3 -B recheck.py --root ../stm32-sensorbench`.
 
 ## How it works
 

@@ -129,6 +129,8 @@ def main(argv=None):
     cli.add_argument("--evidence", type=Path, default=HERE / "evidence.json",
                      help="what the decoder found in them")
     args = cli.parse_args(argv)
+    if not args.root.is_dir():
+        cli.error(f"there is no folder {args.root}, and it should be a copy of stm32-sensorbench")
     evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
     with args.manifest.open(encoding="utf-8", newline="") as file:
         rows = {row["run_key"]: row for row in csv.DictReader(file)

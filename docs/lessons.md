@@ -918,7 +918,7 @@ python3 -B -m unittest -v test_public
 python3 -B -m unittest test_lab
 ```
 
-面试时可以用这个问题检验自己是否讲清了设计。
+可以用这个问题检验自己是否讲清了设计。
 
 > If a Python script can detect a gap, what does the agent add, and how would you measure it?
 

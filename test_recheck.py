@@ -9,7 +9,7 @@ import random
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import cases
@@ -138,6 +138,9 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(reason, output)
             self.raw.unlink(missing_ok=True)
+        with redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            recheck.main(["--root", str(self.root / "nowhere")])  # Not 22 files that "differ".
+        self.assertIn("there is no folder", output.getvalue())
 
 
 if __name__ == "__main__":

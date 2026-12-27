@@ -203,8 +203,12 @@ class FreshCopyTests(unittest.TestCase):
         commands = list(dict.fromkeys(re.findall(r"python3 -B ([^`\n]+)", text)))
         self.assertLessEqual({"-m unittest", "diagnose.py R --db out/bench.db"}, set(commands))
         for command in commands:
-            if command != "-m unittest":  # It would start this test again.
-                done = self.type_in(*command.split(), input="")
+            if command == "-m unittest":  # It would start this test again.
+                continue
+            done = self.type_in(*command.split(), input="")
+            if "--root" in command:  # The raw files are in the other repository.
+                self.assertIn("there is no folder", done.stdout, command)
+            else:
                 self.assertEqual(done.returncode, 0, f"{command}\n{done.stdout}")
 
     @unittest.skipIf(os.name == "nt" or not shutil.which("bash"), "one command needs bash")
