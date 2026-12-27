@@ -25,11 +25,16 @@ run does not start if one of these files is different.
 | Grading | answers.py `4bd61b352d52`, grade.py `98175a0c22c5` |
 | Report | chart.py `7599ca88d1ce`, final.py `854efe330c52`, report.py `d833ff81c04b` |
 
-Changed since then: final.py changed, report.py changed.
+Changed since then: rules.py changed, final.py changed, report.py changed.
 
-The first version of this report counted case R as made up. R is a part of a recording, so this
-was corrected after the run. No answer and no score changed. `git log --reverse reports/final.md`
-lists all versions, the first one at the top.
+Two things were corrected after the run. No answer and no score in this report changed.
+
+- The first version of this report counted case R as made up. R is a part of a recording.
+- The rules got case W wrong and were fixed later. The answers here are those of the frozen rules.
+  The [tests](../test_rules.py) use these cases to check the fixed rules, but the cases are not new
+  any more. So the fixed rules have no score on new cases.
+
+`git log --reverse reports/final.md` lists all versions of this report, the first one at the top.
 
 A method gets at most 3 decisions for each case, and 60 seconds for each decision. Each
 version of the model answers each case once. A case is only asked again if the run stopped before

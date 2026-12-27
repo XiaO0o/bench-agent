@@ -17,9 +17,9 @@ def frame(seq, boot=7, at=None):
     return record(1, pack("<IIQ6i", boot, seq, STEP * seq if at is None else at, *range(6)))
 
 
-def damaged(seq, byte=30):
+def damaged(seq, byte=30, at=None):
     """Build a data frame with one flipped bit. Bytes 2 to 5 belong to the header."""
-    data = bytearray(frame(seq))
+    data = bytearray(frame(seq, at=at))
     data[byte] ^= 1
     return bytes(data)
 

@@ -136,4 +136,4 @@ Every method ran every planned case.
 - `python3 -B diagnose.py D` shows what the rules saw in case D, and which bytes of the recording
   show it.
 - The folder [results](../results) holds every request to the model and every reply.
-- The rules are the version of [rules.py](../rules.py) with sha256 `f7ebfc875b1f0b1948672a27b40dc6e737d91da6a1b145c2697fe9d1b7fa25ae`.
+- The rules are the version of [rules.py](../rules.py) with sha256 `41990387320368a98bdbfceea6853fc7bb5aed0d440f30df2625380f0d695e5c`.

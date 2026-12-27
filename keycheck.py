@@ -32,10 +32,14 @@ class Facts:
 
         lost = Counter(position for arrival, position in self.skipped.items()
                        if arrival not in self.first)
-        damaged = Counter(part["after"] + 1 for part in self.errors if part["reason"] in DAMAGE)
+        damaged = Counter()  # One damaged frame can be split into several parts, so count bytes.
+        for part in self.errors:
+            if part["reason"] in DAMAGE:
+                damaged[part["after"] + 1] += part["size"]
         for position in lost.keys() & damaged.keys():
             self.shows[position].add("damaged")
-        self.unclear = [position for position in lost if 0 < damaged[position] < lost[position]]
+        self.unclear = [position for position in lost
+                        if 0 < damaged[position] < lost[position] * FRAME_SIZE]
 
     def add(self, boot, number, highest):
         position = len(self.order) + 1

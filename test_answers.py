@@ -108,11 +108,21 @@ class ObjectionTests(unittest.TestCase):
         case["sequence"][1] |= {"first": 50, "last": 58}
         self.assertIn("is number 50", Facts(case).objection("damaged", "arrival 11"))
 
+    def test_other_bytes_in_a_gap_are_not_a_damaged_frame(self):
+        case = json.loads(json.dumps(SEEN["M"]))
+        case["errors"][0]["reason"] = "no_header"
+        self.assertIn("is number 51", Facts(case).objection("damaged", "arrival 11"))
+        self.assertIsNone(Facts(case).objection("missing", "number 50"))
+
     def test_a_case_that_nobody_can_decide_is_refused(self):
         # Two numbers were skipped, but only one damaged frame lies there.
         case = json.loads(json.dumps(SEEN["M"]))
         case["sequence"][1] |= {"first": 52, "last": 60}
         answer = {"claims": {"damaged": ["byte 480", "arrival 11"]}, "trap": TRAP}
+        self.assertIn("Nobody can tell which number is missing", " ".join(problems(case, answer)))
+        # A frame that the decoder rejected in two parts is still only one frame.
+        whole = case["errors"][0]
+        case["errors"] = [whole | {"size": 14}, whole | {"offset": 494, "size": 34}]
         self.assertIn("Nobody can tell which number is missing", " ".join(problems(case, answer)))
 
 

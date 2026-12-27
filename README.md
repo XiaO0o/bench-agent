@@ -189,7 +189,7 @@ python3 -B cases.py
 python3 -B -m unittest -v test_cases test_answers
 ```
 
-24 项测试核对每条证据都找得到、每处异常都有结论，并确认来源和答案没有出现在规则和模型能看到的内容里。
+25 项测试核对每条证据都找得到、每处异常都有结论，并确认来源和答案没有出现在规则和模型能看到的内容里。
 
 ## 第八课 · 封存考题
 
@@ -253,7 +253,7 @@ python3 -B batch.py
 python3 -B -m unittest -v test_rules test_batch test_findings
 ```
 
-49 项测试覆盖四条规则、该查什么、答案的格式、运行失败的记录，以及结果的保存。
+57 项测试覆盖四条规则、该查什么、答案的格式、运行失败的记录，以及结果的保存。
 
 ## 第十课 · 出错时安全停下
 
@@ -587,7 +587,7 @@ python3 -B -m unittest -v test_model.RewordedTests test_report.EffectTests test_
 python3 -B demo.py
 ```
 
-它依次做七件事。新文件都写进 `out/`，已经存好的报告不会改动。
+它依次做八件事。新文件都写进 `out/`，已经存好的报告不会改动。
 
 | 步骤 | 做什么 |
 | --- | --- |
@@ -596,10 +596,11 @@ python3 -B demo.py
 | record D | 诊断一份真机记录，写出证据在原始文件里的位置 |
 | rules | 让规则回答 16 道开发题 |
 | scores | 逐题打分 |
-| report | 写逐题表格、汇总报告和对比图 |
-| compare | 核对新报告和存好的报告是否一致 |
+| report | 写开发题的逐题表格、汇总报告和对比图 |
+| final | 用第一次的答案重写正式评测的表格、报告和对比图 |
+| compare | 核对这六个新文件和存好的是否一致 |
 
-全部成功时，屏幕上每一步只有一行：
+全部成功时，屏幕上每一步只有一行，最后是正式评测的成绩：
 
 ```text
 ok       database  rows: runs 23, artifacts 110, counts 489, sequence 125, errors 5, import_log 23
@@ -608,7 +609,14 @@ ok       record D  Place byte 39744: 1 byte, incomplete (raw: byte 39744)
 ok       rules     16 of 16 answers agree with the key. Failed runs: 0. Queries: 14.
 ok       scores    16 of 16 planned cases are right.
 ok       report    Written in out: development.csv, development.md and development.svg
-ok       compare   The report and the picture are the same as in reports.
+ok       final     Written in out: final.csv, final.md and final.svg
+ok       compare   All 6 files are the same as in reports.
+
+The final evaluation on new cases, from the answers that were saved then:
+  rules                              right 7/8, 1 wrong
+  claude-opus-5-6, summary version   right 2/8, 6 abstained
+  claude-opus-5-6, tools version     right 8/8
+  claude-opus-5-6, reworded version  right 8/8
 ```
 
 **有一步失败，就要停下。** 有几步要用前面的结果：诊断要用新建的数据库，打分要用规则的答案，核对要用新写的报告。硬着头皮往下跑，结果还会骗人。试过故意改掉一份采集摘要，再让后面的步骤照样跑：建数据库失败了，屏幕上仍然会出现 `16 of 16 planned cases are right`。
@@ -766,7 +774,7 @@ python3 -B -m unittest -v test_final
 
 66 和 69 之间有两段各 48 字节的数据，一段帧头错误，一段校验错误。67 和 68 很可能都到了，只是损坏。规则却报告它们缺失。
 
-`damaged_frames()` 只认“一处只坏一帧”：坏帧后面的序号必须等于前面的加 2。开发题 M 是 49 到 51，N 是 509 到 511，正好都是这样，所以 16 道全对也没有暴露这个问题。
+当时的 `damaged_frames()` 只认“一处只坏一帧”：坏帧后面的序号必须等于前面的加 2。开发题 M 是 49 到 51，N 是 509 到 511，正好都是这样，所以 16 道全对也没有暴露这个问题。
 
 8 道题都由写规则的人对着证据核对过，记录在 [docs/final-review.md](docs/final-review.md)。
 
@@ -775,7 +783,7 @@ python3 -B -m unittest -v test_final
 - 开发题全对，不等于新题也全对。规则在 8 道新题上错了一道。
 - 规则和模型只差一道题。题目太少，证明不了谁更准。
 - D15 改的说明是为了少做多余的查询。旧说明在这 8 道题上本来就没有多查，所以看不出新说明有没有用。
-- 规则先不修。修好以后，这 8 道题只能检查有没有变差。想知道修得对不对，要用新的题。
+- 规则修好以后，成绩也不改。原因见第十九课。
 
 ### 报告改过一次
 
@@ -783,6 +791,68 @@ python3 -B -m unittest -v test_final
 
 ```sh
 git log --reverse reports/final.md
+```
+
+## 第十九课 · 修好规则，成绩不改
+
+规则在 W 上答错了，原因也找到了。这一课把它修好，但正式成绩仍然写 7/8。
+
+### 为什么成绩不改
+
+7/8 是规则第一次见到这 8 道题时的成绩。修规则的时候已经看过 W，再答对只能说明改到了这道题，说明不了规则遇到新记录会怎样。所以这 8 道题从此换了用途：
+
+| | 正式评测 | 修好以后 |
+| --- | --- | --- |
+| 题目对规则来说 | 没见过 | 见过 |
+| 能说明什么 | 规则遇到新题会怎样 | 有没有哪里变差 |
+| 记在哪里 | [reports/final.md](reports/final.md)，7/8 | [test_rules.py](test_rules.py) 的 `RegressionTests` |
+
+冻结时的规则可以用 `git show effd858:rules.py` 查看。
+
+### 新的判断标准
+
+一处跳过了几个序号，就看那里的坏数据加起来够不够这么多帧，每帧 48 字节。
+
+| 跳过的序号 | 那里的坏数据 | 结论 |
+| --- | --- | --- |
+| 67、68 | 48 + 48 = 96 字节 | 够两帧，两个都到了，只是损坏 |
+| 10、11 | 48 字节 | 只够一帧。没人知道到的是哪一个，两个都算缺失 |
+
+**数字节，不要数行数。** 每一帧都以 `A5 5A` 开头。坏帧的内容里如果碰巧也有这两个字节，解码器会以为又来了一帧，把它拆成两行。数行数就会把一个坏帧当成两个。
+
+检查标准答案的 [keycheck.py](keycheck.py) 也改成了数字节，规则和答案要用同一个定义。
+
+### 写出新的 `damaged_frames()`
+
+打开 [rules.py](rules.py)，对每一处做四步：
+
+1. 找出 `after` 相同、原因是 `bad_header` 或 `bad_crc` 的所有行，把 `size` 加起来。
+2. 列出前后两帧之间、还在 `missing` 里的序号。
+3. 字节数不到 `FRAME_SIZE * 序号个数`，就跳过这一处。
+4. 够的话，写下每一行的 `byte`，再写一次 `arrival`，把这些序号从 `remaining` 里去掉。
+
+```sh
+python3 -B -m unittest test_rules
+```
+
+38 项测试覆盖全部规则。修好以前有 6 项失败，W 就在里面。
+
+### 断网，从零开始
+
+最后的演示要在一份全新的拷贝里做，才能证明没有漏掉文件。新拷贝放在一个空的临时文件夹里，不带数据库、虚拟环境和本机设置。先提交，再关掉网络，然后运行：
+
+```sh
+folder=$(mktemp -d) && git clone -q . "$folder" && (cd "$folder" && python3 -B demo.py)
+```
+
+模型的回答都是重放第一次的记录，不会再问模型。所以没有网络、没有密钥，也能看到全部成绩。代价是它说明不了今天的模型会怎样回答。
+
+### 公开之前检查什么
+
+别人能看到的不只是现在的文件，还有 Git 里的每个旧版本。2026-12-26 查过全部历史：没有密钥、邮箱、本机路径，也没有原始串口文件。以后每次跑测试都会再查一遍当前的文件：
+
+```sh
+python3 -B -m unittest -v test_public
 ```
 
 ## 检查调查循环

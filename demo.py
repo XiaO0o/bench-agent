@@ -1,6 +1,7 @@
-"""Rebuild everything with one command: database, answers, scores, report and picture.
+"""Rebuild everything with one command: database, answers, scores, reports and pictures.
 
-It needs no board, no network and no key. What the model once said is read from saved runs.
+It needs no board, no network and no key. What the model once said is read from saved runs. So
+are the first answers of the rules to the cases of the final evaluation.
 """
 
 import io
@@ -12,11 +13,14 @@ import batch
 import database
 import dataset
 import diagnose
+import final
 import grade
 import report
 
 OUT = Path(__file__).with_name("out")
-MADE = ("bench.db", "rules.json", "development.csv", "development.md", "development.svg", "log.txt")
+REPORT_FILES = ("development.csv", "development.md", "development.svg",
+                "final.csv", "final.md", "final.svg")
+MADE = ("bench.db", "rules.json", *REPORT_FILES, "log.txt")
 
 
 def run_steps(steps):
@@ -41,12 +45,11 @@ def run_steps(steps):
 
 
 def compare_with_stored():
-    """Check that the new report and the new picture say the same as the stored ones."""
-    changed = [name for name in ("development.md", "development.svg")
-               if (OUT / name).read_text(encoding="utf-8")
+    """Check that the new tables, reports and pictures are the same as the stored ones."""
+    changed = [name for name in REPORT_FILES if (OUT / name).read_text(encoding="utf-8")
                != (report.REPORTS / name).read_text(encoding="utf-8")]
     print(f"Not the same as in {report.REPORTS.name}: {', '.join(changed)}" if changed
-          else f"The report and the picture are the same as in {report.REPORTS.name}.")
+          else f"All {len(REPORT_FILES)} files are the same as in {report.REPORTS.name}.")
     return 1 if changed else 0
 
 
@@ -59,6 +62,7 @@ def plan():
             ("rules", partial(batch.main, ["--save", answers]), "agree with the key"),
             ("scores", partial(grade.main, [answers]), "cases are right"),
             ("report", partial(report.main, ["--folder", str(OUT)]), "Written in"),
+            ("final", partial(final.main, ["report", "--folder", str(OUT)]), "Written in"),
             ("compare", compare_with_stored, "the same")]
 
 
@@ -102,6 +106,10 @@ def main():
     if [result for _, result in results] != ["ok"] * len(steps):
         print(*reasons, f"Not everything worked. The log is {OUT.name}/log.txt", sep="\n")
         return 1
+    scores = [line for line in "".join(heard.get("final", [])).splitlines() if " right " in line]
+    if scores:
+        print("\nThe final evaluation on new cases, from the answers that were saved then:",
+              *scores, sep="\n  ")
     print(f"\nEverything is in {OUT.name}, and all that the steps printed is in {OUT.name}/log.txt"
           f"\nTo see what an answer rests on: python3 -B diagnose.py D --db {OUT.name}/bench.db")
     return 0

@@ -190,6 +190,10 @@ listed here as `no_header`.
 `after` ties the bytes to the order of arrival. If a damaged frame lies between arrivals 10
 and 11, and number 50 was skipped right there, then 50 did arrive but cannot be read.
 
+Several damaged frames in the same gap have the same `after`. One damaged frame can also take
+several rows, because the decoder starts a new one wherever the content holds `A5 5A`. So the
+number of rows does not tell how many frames were damaged. The sum of their sizes does.
+
 Fewer than 48 leftover bytes at the start or the end fit a recording that began or stopped
 in the middle of a frame. They do not prove that a frame was lost. In `day7/sync-a-v2` the
 only leftover byte is the last one, `A5` at offset 39744. Every frame begins with `A5`.
@@ -445,7 +449,7 @@ places that show it. `trap` tells people which mistake is easy to make.
 | `restarted` | The board restarted during the recording | `arrival` of its first frame afterwards |
 | `no_bytes` | Nothing was received | `count raw_bytes` |
 | `no_frame` | Bytes were received, but they hold no valid frame | `count raw_bytes` and `count frames` |
-| `damaged` | A frame arrived with a wrong header or checksum, right where a number was skipped | `byte` where it starts, and the `arrival` that skipped its number |
+| `damaged` | A frame arrived with a wrong header or checksum, right where a number was skipped | `byte` where each of its rows starts, and the `arrival` that skipped its number |
 | `cut_off` | Less than one frame is left over at the start or the end | `byte` where it starts |
 | `stray_bytes` | Bytes that do not look like a frame lie between two frames | `byte` where they start |
 
@@ -462,6 +466,7 @@ from the counts alone.
 [keycheck.py](../keycheck.py) checks an answer key. Every place has to exist and show what its
 claim says, and nothing unusual in the evidence may be left out. It refuses a case in which more
 numbers were skipped than damaged frames lie there, because nobody can tell which one is missing.
+It takes the number of damaged frames from their bytes.
 
 ## Grades
 
@@ -620,3 +625,5 @@ Both captures report `complete: true`. Only the counts tell them apart.
 - The counts that the board keeps itself, such as `dropped`. They are stored, but no rule
   uses them yet.
 - Time between frames. Each segment keeps its start and end, but no rule looks at them.
+- A damaged frame at the start or the end of a recording, or where no number was skipped. The
+  rules look it up, but find nothing to say about it.

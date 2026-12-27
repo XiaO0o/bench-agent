@@ -7,11 +7,13 @@ from pathlib import Path
 
 import rules
 from answers import load_answers
-from batch import compare, run_case
-from cases import CASES
+from batch import compare, run_case, run_rules
+from cases import CASES, as_run, visible
+from dataset import load_cases
 from importer import read_object
 from rules import (damaged_frames, decide, late_and_missing, leftover_bytes,
                    repeated_and_restarted, spread)
+from synthetic import damaged, stream
 
 SEEN, KEY = read_object(CASES), load_answers()
 
@@ -149,9 +151,19 @@ class DamagedFramesTests(RuleTests):
 
     findings = ("damaged", "missing")
 
+    def search(self, case):
+        order = spread(case["sequence"])
+        missing = late_and_missing(order)["missing"]
+        found = damaged_frames(case["errors"], order, missing)
+        self.assertEqual(missing, late_and_missing(order)["missing"], "Work on a copy of missing.")
+        return found
+
     def found(self, case):
-        order = frames(case)
-        return damaged_frames(SEEN[case]["errors"], order, late_and_missing(order)["missing"])
+        return self.search(SEEN[case])
+
+    def found_in(self, *parts):
+        """Search a short stream that is made up here. Each frame has 48 bytes."""
+        return self.search(visible(as_run(b"".join(parts))))
 
     def test_a_damaged_frame_lies_where_a_number_was_skipped(self):
         self.check(self.found("M"), damaged=["byte 480", "arrival 11"])
@@ -159,11 +171,56 @@ class DamagedFramesTests(RuleTests):
     def test_another_skipped_number_stays_missing(self):
         self.check(self.found("N"), damaged=["byte 432", "arrival 10"], missing=["number 505"])
 
+    def test_two_damaged_frames_can_fill_one_gap(self):
+        # This is case W of the final evaluation. The frozen rules called both numbers missing.
+        self.check(self.search(load_cases("held_out")[1]["W"]),
+                   damaged=["byte 336", "byte 384", "arrival 8"])
+
+    def test_three_damaged_frames_can_fill_one_gap(self):
+        self.check(self.found_in(stream([1, 2]), damaged(3), damaged(4, byte=4), damaged(5),
+                                 stream([6])),
+                   damaged=["byte 96", "byte 144", "byte 192", "arrival 3"])
+
+    def test_too_few_damaged_bytes_leave_every_number_missing(self):
+        # One of 10 and 11 did arrive, but nobody can tell which one.
+        self.check(self.found_in(stream([8, 9]), damaged(10), stream([12])),
+                   missing=["number 10", "number 11"])
+
+    def test_the_sizes_count_and_not_the_parts(self):
+        # The time of this frame holds A5 5A, which starts a frame. So it is split in two parts.
+        split = damaged(3, byte=4, at=0x5AA5)
+        self.check(self.found_in(stream([1, 2]), split, stream([4])),
+                   damaged=["byte 96", "byte 110", "arrival 3"])
+        self.check(self.found_in(stream([1, 2]), split, stream([5])),
+                   missing=["number 3", "number 4"])
+        # Stray bytes right behind a damaged frame are in the same part.
+        self.check(self.found_in(stream([1, 2]), damaged(3), b"@ABC", stream([4])),
+                   damaged=["byte 96", "arrival 3"])
+
+    def test_a_number_that_arrives_late_needs_no_damaged_frame(self):
+        self.check(self.found_in(stream([1]), damaged(3), stream([4, 2])),
+                   damaged=["byte 48", "arrival 2"])
+
+    def test_each_gap_is_judged_on_its_own(self):
+        # Enough for 2 and 3, nothing for 5, too little for 7 and 8, and enough for 10.
+        self.check(self.found_in(stream([1]), damaged(2), damaged(3), stream([4, 6]), damaged(7),
+                                 stream([9]), damaged(10), stream([11])),
+                   damaged=["byte 48", "byte 96", "arrival 2", "byte 336", "arrival 5"],
+                   missing=["number 5", "number 7", "number 8"])
+
+    def test_a_damaged_frame_outside_a_gap_is_not_covered(self):
+        # At the start, between 3 and 4, and at the end. No skipped number tells which it was.
+        self.check(self.found_in(damaged(1), stream([2, 3]), damaged(3), stream([4]), damaged(5)))
+
     def test_without_a_damaged_frame_every_number_stays_missing(self):
         self.check(self.found("B"), missing=["number 44"])
         self.check(self.found("I"), missing=["number 305", "number 306"])
 
     def test_other_unreadable_bytes_are_not_a_damaged_frame(self):
+        stray = b"@" * 48  # As long as a frame, but it does not begin like one.
+        self.check(self.found_in(stream([1, 2]), stray, stream([4])), missing=["number 3"])
+        self.check(self.found_in(stream([1, 2]), stray, damaged(3), stream([5])),
+                   missing=["number 3", "number 4"])
         for case in "DFOP":
             with self.subTest(case=case):
                 self.check(self.found(case))
@@ -172,6 +229,21 @@ class DamagedFramesTests(RuleTests):
         for case in "ACE":
             with self.subTest(case=case):
                 self.check(self.found(case))
+
+
+class RegressionTests(unittest.TestCase):
+    """The 8 cases of the final evaluation. They were new only once.
+
+    The rules that were frozen then got W wrong, and that score stays. From now on, these cases
+    only show whether something gets worse. They say nothing about new recordings.
+    """
+
+    def test_the_rules_get_every_case_of_the_final_evaluation_right(self):
+        _, cases, key = load_cases("held_out")
+        for record in run_rules(cases, key):
+            with self.subTest(case=record["case"]):
+                self.assertEqual(record["status"], "answered", record["error"])
+                self.assertEqual(record["differs"], [])
 
 
 class DecideTests(unittest.TestCase):

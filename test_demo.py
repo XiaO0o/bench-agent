@@ -92,16 +92,24 @@ class DemoTests(unittest.TestCase):
             (self.out / name).write_text("old")
         code, lines = self.run_demo()
         self.assertEqual(code, 0, lines)
-        self.assertEqual([line.split("  ")[0] for line in lines[:7]], ["ok"] * 7, lines)
+        self.assertEqual([line.split("  ")[0] for line in lines[:8]], ["ok"] * 8, lines)
         for words in ("runs 23,", "frozen as version", "raw: byte 39744", "16 of 16 answers agree",
-                      "16 of 16 planned cases are right", "development.md", "the same as in"):
-            self.assertTrue(any(words in line for line in lines[:7]), (words, lines))
+                      "16 of 16 planned cases are right", "development.md", "final.md",
+                      "the same as in"):
+            self.assertTrue(any(words in line for line in lines[:8]), (words, lines))
+        # The scores of the final evaluation are the first ones, from before the rules were fixed.
+        self.assertIn("from the answers that were saved", lines[9])
+        self.assertEqual([" ".join(line.split()) for line in lines[10:14]], [
+            "rules right 7/8, 1 wrong", "claude-opus-5-6, summary version right 2/8, 6 abstained",
+            "claude-opus-5-6, tools version right 8/8",
+            "claude-opus-5-6, reworded version right 8/8"])
         self.assertEqual({file.name for file in self.out.iterdir()}, set(demo.MADE))
+        self.assertEqual(set(demo.REPORT_FILES), set(stored), "every stored report is compared")
         self.assertFalse([file.name for file in self.out.iterdir() if file.read_bytes() == b"old"])
         self.assertEqual(stored, {file.name: file.read_bytes()
                                   for file in demo.report.REPORTS.iterdir()})
         log = (self.out / "log.txt").read_text(encoding="utf-8")
-        self.assertEqual(log.count("===== "), 7)
+        self.assertEqual(log.count("===== "), 8)
         self.assertIn("I     right      yes       yes       yes       sequence\n", log)
 
     def test_a_failed_step_tells_why_and_the_rest_is_not_run(self):
@@ -144,17 +152,18 @@ class DemoTests(unittest.TestCase):
 
     def test_another_report_than_the_stored_one_is_a_failure(self):
         self.out.mkdir()
-        for name in ("development.md", "development.svg"):
+        for name in demo.REPORT_FILES:
             shutil.copy(demo.report.REPORTS / name, self.out)
         with redirect_stdout(io.StringIO()):
             self.assertEqual(demo.compare_with_stored(), 0)
-        for name in ("development.md", "development.svg"):
-            text = (self.out / name).read_text(encoding="utf-8")
-            (self.out / name).write_text(text.replace("16", "15", 1), encoding="utf-8")
-            with redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(demo.compare_with_stored(), 1)
-            self.assertIn(name, output.getvalue())
-            (self.out / name).write_text(text, encoding="utf-8")
+        for name in demo.REPORT_FILES:
+            with self.subTest(name):
+                text = (self.out / name).read_text(encoding="utf-8")
+                (self.out / name).write_text(text.replace("8", "9", 1), encoding="utf-8")
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(demo.compare_with_stored(), 1)
+                self.assertIn(f": {name}\n", output.getvalue(), "only this one is named")
+                (self.out / name).write_text(text, encoding="utf-8")
 
     def test_a_folder_that_cannot_be_used_is_explained(self):
         self.out.write_text("a file, not a folder")
@@ -163,10 +172,12 @@ class DemoTests(unittest.TestCase):
         self.assertIn("Nothing was run", lines[0])
 
     def test_nothing_that_could_use_a_network_is_loaded(self):
-        code = "import sys, demo; print({'live', 'anthropic'} & set(sys.modules))"
-        done = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True,
-                              encoding="utf-8", cwd=HERE)
-        self.assertEqual((done.returncode, done.stdout.strip()), (0, "set()"), done.stderr)
+        code = ("import sys, pathlib, demo; demo.OUT = pathlib.Path(sys.argv[1]); demo.main();"
+                "print({'live', 'anthropic'} & set(sys.modules))")
+        done = subprocess.run([sys.executable, "-B", "-c", code, str(self.out)],
+                              capture_output=True, encoding="utf-8", cwd=HERE)
+        self.assertEqual((done.returncode, done.stdout.splitlines()[-1]), (0, "set()"),
+                         done.stderr)
 
 
 class OtherComputersTests(unittest.TestCase):

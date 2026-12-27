@@ -114,31 +114,46 @@ def leftover_bytes(errors, frame_count):
 
 
 def damaged_frames(errors, frames, missing):
-    """Find the damaged frames that lie where a number was skipped, and what is still missing.
+    """Find the damaged frames that lie where numbers were skipped, and what is still missing.
 
     errors and frames are the same as above, and missing is what late_and_missing() found.
-    A damaged frame has the reason "bad_header" or "bad_crc". It did arrive, so its number is
-    not missing. Point to the byte where the frame starts and to the arrival that skipped its
-    number. Return both lists, even if one is empty:
+    The bytes of a damaged frame have the reason "bad_header" or "bad_crc". All parts of errors
+    in the same gap have the same "after". One damaged frame can be split into several parts, so
+    add up their sizes instead of counting the parts.
+
+    If the sizes make at least one frame for each number that is missing in the gap, all these
+    frames did arrive, so their numbers are not missing. If they make less, nobody can tell
+    which number arrived, so all of them stay missing. Point to the byte where each part starts,
+    and once to the arrival after the gap. Return both lists, even if one is empty:
     {"damaged": ["byte 432", "arrival 10"], "missing": ["number 505"]}
     """
+    by_gap = {}
+    for error in errors:
+        if error["reason"] in ("bad_header", "bad_crc"):
+            by_gap.setdefault(error["after"], []).append(error)
+
     damaged = []
     remaining = missing.copy()
-    for error in errors:
-        if error["reason"] not in ("bad_header", "bad_crc"):
-            continue
-        after = error["after"]
+    for after, parts in by_gap.items():
         if not 0 < after < len(frames):
             continue
-
         before, following = frames[after - 1], frames[after]
-        if before["boot"] != following["boot"] or following["number"] != before["number"] + 2:
+        if before["boot"] != following["boot"]:
             continue
 
-        skipped = f"number {before['number'] + 1}"
-        if skipped in remaining:
-            damaged.extend([f"byte {error['offset']}", f"arrival {following['arrival']}"])
-            remaining.remove(skipped)
+        size = sum(part["size"] for part in parts)
+        skipped = []
+        for number in range(before["number"] + 1, following["number"]):
+            place = f"number {number}"
+            if place in remaining:
+                skipped.append(place)
+        if not skipped or size < FRAME_SIZE * len(skipped):
+            continue
+
+        damaged.extend(f"byte {part['offset']}" for part in parts)
+        damaged.append(f"arrival {following['arrival']}")
+        for place in skipped:
+            remaining.remove(place)
 
     return {"damaged": damaged, "missing": remaining}
 

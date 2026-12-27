@@ -22,8 +22,8 @@ of the sensor project, without the code of this project. All of them are the sam
 
 ## Why the rules got W wrong
 
-`damaged_frames()` in [rules.py](../rules.py) only accepts a damaged frame if exactly one number was
-skipped at that place. The number after the gap must be the number before it plus 2.
+The frozen version of `damaged_frames()` only accepted a damaged frame if exactly one number was
+skipped at that place. The number after the gap had to be the number before it plus 2.
 
 | Case | Numbers around the gap | Damaged frames in it | Recognized |
 |---|---|---|---|
@@ -35,8 +35,19 @@ So the rules reported 67 and 68 as missing. No development case has two damaged 
 a score of 16 out of 16 there did not show this. Both versions of the model that can look things up
 got W right.
 
-The rule stays as it is. Once it is fixed, these cases can only show whether something got worse.
-Whether the fix helps with new recordings needs new cases.
+## The fix, and why the score stays
+
+The score stays 7 of 8. `git show dcb80ed:rules.py` prints the frozen rules that earned it.
+
+After the first answers were in Git, the rule was changed. It now adds up the bytes of the damaged
+frames in a gap. If they make at least one frame of 48 bytes for each number that is missing there,
+all these frames did arrive. If they make less, all the numbers stay missing, because nobody can
+tell which one arrived. Counting the rows instead would be wrong: the decoder can split one damaged
+frame into two rows.
+
+The fixed rules get all 8 cases right, and [test_rules.py](../test_rules.py) checks this. But these
+cases are no longer new to them. They can only show that something got worse. How well the fixed
+rules do on new recordings is not known.
 
 ## One mistake in the report
 
