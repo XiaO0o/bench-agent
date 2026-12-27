@@ -138,7 +138,7 @@ class ReadmeTests(unittest.TestCase):
                 self.assertIn(scores, self.printed(demo.main))
         self.assertIn(answer, self.printed(diagnose.main, ["A"]))
 
-    def test_the_cases_of_figure_1_differ_only_in_the_order_of_arrival(self):
+    def test_the_cases_of_the_first_picture_differ_only_in_the_order_of_arrival(self):
         seen = json.loads(cases.CASES.read_text(encoding="utf-8"))
         self.assertEqual(seen["A"]["summary"], seen["B"]["summary"])
         for name, numbers in (("A", [42, 43, 45, 45, 44, 46, 47]), ("B", [42, 43, 45, 45, 43, 46, 47])):
@@ -262,7 +262,7 @@ class FreshCopyTests(unittest.TestCase):
         self.assertIn("`python3 -B bench/database.py import` once before", text)
         self.assertEqual(self.type_in("bench/database.py", "import").returncode, 0)
         for command, words in zip(re.findall(r"```sh\n(.*?)\n```", text, re.S), (
-                ["what do its bytes prove"],
+                ["shows the bytes that prove it"],
                 ["arrival 5              number 44", "arrival 5              number 43", "  late:",
                  "  missing:"],
                 ["Recorder  finished normally", "no_bytes: Nothing was received"],

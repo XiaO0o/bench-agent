@@ -1,100 +1,47 @@
 # Bench Agent
 
-**When a serial recording looks wrong, what do its bytes prove, and what do they leave open?**
+Finds out what went wrong in a serial recording, and shows the bytes that prove it.
 
 An STM32 board numbers its sensor frames and sends them over UART. When a recording skips a number, that
-frame can be late, damaged or missing. Bench Agent finds out which and points to the bytes that show it.
-It never names a cause that the recording cannot prove.
-
-Rules written by hand and a Claude model answer the same cases, and one program grades them. On 8 held-out
-cases the rules got 7 right. The model got all 8 right when it could look up evidence. When it only saw the
-counts, it got 2 right and said for the other 6 that the evidence was not enough.
+frame can be late, damaged or missing. Bench Agent tells which of these it is, points to the place in the
+recording, and says what the recording cannot show.
 
 [![tests](https://github.com/XiaO0o/bench-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/XiaO0o/bench-agent/actions/workflows/tests.yml)
+[![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-4a6785)](#quick-start)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/problem-dark.svg">
-  <img src="docs/figures/problem-light.svg" width="846" alt="Three plots of the number in each frame against the order of arrival. In case A number 44 arrives fifth, after 45. In case B it never arrives. In the recorded case R the numbers 1036 to 1039 and 1044 to 1047 are missing.">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/problem-dark.svg">
+    <img src="docs/figures/problem-light.svg" width="846" alt="Three plots of the number in each frame against the order of arrival. In case A number 44 arrives fifth, after 45. In case B it never arrives. In the recorded case R the numbers 1036 to 1039 and 1044 to 1047 are missing.">
+  </picture>
+  <br>
+  <em>A and B have the same counts, but in A the skipped frame is only late. R is a recording of an overloaded board.</em>
+</p>
 
-**Figure 1. The same counts can hide different errors.** Each point is a received frame. An open point
-repeats a number, and a red band marks a number that never arrives. (a, b) Two cases with the same counts.
-(c) A recording of the board in a deliberate overload.
+[Quick start](#quick-start) | [Example](#example) | [How it works](#how-it-works) | [Results](#results) |
+[More commands](#more-commands) | [Limitations](#limitations)
 
-## Method
+## Features
 
-**Task.** A case consists of the counts of one recording and the question whether its data arrived complete
-and in order. A method can look up two kinds of evidence: the order of arrival, and the bytes that belong to
-no frame. Its answer lists findings and a place for each, such as `arrival 5` or `byte 336`. It can also
-answer that the evidence is not enough.
+- Tells late, repeated, missing and damaged frames, restarts and stray bytes apart.
+- Points to the evidence of every finding, down to the byte in the recording.
+- Never guesses a cause. It says what stays open and what you would need to settle it.
+- Can answer with rules written by hand or with a Claude model that looks up the evidence itself.
+- Grades both on the same 24 cases, so you can compare them.
+- Runs offline with plain Python. The answers of the model are saved in the repository.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/system-dark.svg">
-  <img src="docs/figures/system-light.svg" width="846" alt="Block diagram. A UART recording goes through a decoder. The rules or the language model get the question and the counts, and can query the order of arrival and the bytes in no frame. A grader compares the findings and their evidence with an answer key.">
-</picture>
+## Quick start
 
-**Figure 2. The evaluation.** The methods under test take the place of the grey block. They never see the
-name of the case, where it comes from or the answer key.
-
-**Methods.** The rules are written by hand. The model is `claude-opus-5-6` in three versions. The *summary*
-version sees only the counts. The *tools* version can make both queries. The *reworded* version can make them
-too, and is told when each one is worth making. Every method gets at most three decisions for a case.
-
-**Data.** The recordings come from [stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench). They
-contain no late, repeated or damaged frame, so only made-up cases test these (Table 1). The raw files are not
-in this repository. [evidence.json](bench/evidence.json) holds what was decoded from them, and
-[manifest.csv](bench/manifest.csv) their hashes. A [second parser](bench/recheck.py) that shares no code with
-the first found the same in all 22 of them.
-
-**Table 1.** Recordings and cases.
-
-| | Recorded on the board | Made up |
-| --- | --- | --- |
-| Recordings | 23, in 9 boots of one B-U585I-IOT02A | 15, from 14 templates |
-| Cases to develop with | 5 | 11 |
-| Held-out cases | 4 | 4 |
-| What they contain | nothing received, bytes left over at the start or the end, 412 skipped numbers in a deliberate overload | late, repeated, missing and damaged frames, restarts, stray bytes |
-| Rules on the held-out cases | 4 of 4 right | 3 of 4 right |
-
-**Grading.** An answer is right if its findings and its evidence match the key and it names no cause. The
-cases, the rules, the prompts and the grading were frozen before any method saw a held-out case.
-
-## Results
-
-**Table 2.** Right answers of each method. Queries and cost are those of the held-out cases.
-
-| Method | Development, 16 cases | Held out, 8 cases | Queries | Cost (USD) |
-| :-- | --: | --: | --: | --: |
-| Rules | 16 | 7 | 8 | 0.00 |
-| Model, summary | 4 | 2 | 0 | 0.08 |
-| Model, tools | 16 | 8 | 8 | 0.16 |
-| Model, reworded | 16 | 8 | 8 | 0.16 |
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/results-dark.svg">
-  <img src="docs/figures/results-light.svg" width="846" alt="Left: the outcome of each of the four methods on each of the 24 cases. The rules are wrong on case W only. The summary version abstains on 18 cases. Middle: right answers on the held-out cases with 95% intervals. Right: cost per case, about 1 cent for the summary version and 2 cents for the other two.">
-</picture>
-
-**Figure 3. Results.** (a) Outcome of each case. (b) Share of right answers on the held-out cases with the 95%
-Wilson interval. (c) Cost of each held-out case (lines) and the mean (point).
-
-The intervals of the rules and of the two versions with queries overlap widely (Figure 3b), so one case does
-not show which of them is better. The summary version cannot be right on a case that needs a query, and it
-abstained on all of these. The rules got case W wrong: they reported two damaged frames in a row as missing
-([review](docs/final-review.md)). The extra words of the reworded version changed no outcome. All cases with
-their answers are in the reports on the [held-out](reports/final.md) and the
-[development](reports/development.md) cases.
-
-## Usage
-
-Python 3.10 or newer is enough. There is nothing to install, and no board, network or key is needed.
+You need Python 3.10 or newer, and nothing else.
 
 ```sh
+git clone https://github.com/XiaO0o/bench-agent.git
+cd bench-agent
 python3 -B bench/demo.py
 ```
 
-This builds the database, lets the rules answer, grades every answer and compares the reports with the ones
-in `reports/`. The answers of the model are the saved ones. At the end it prints:
+The demo builds a database, lets the rules answer every case, grades all answers and compares the reports
+with the ones in `reports/`. It ends with:
 
 ```text
 ok       compare   All 6 files are the same as in reports.
@@ -106,27 +53,126 @@ The final evaluation on new cases, from the answers that were saved then:
   claude-opus-5-6, reworded version  right 8/8
 ```
 
-`python3 -B bench/diagnose.py A` shows how the rules answer case A of Figure 1. A part of the output:
+On Windows the command can be `python` instead of `python3`.
+
+## Example
+
+Ask what happened in case A of the picture above:
+
+```sh
+python3 -B bench/diagnose.py A
+```
+
+It prints the counts, the evidence that was looked up, and the findings:
 
 ```text
   late: A skipped number arrived after a higher one.
     Place   arrival 5: number 44 (raw: bytes 192 to 239)
     Open    The frame did arrive. Nothing here shows what held it up.
+    Needed  The time at which each frame left the board, next to the time at which it
+            arrived.
+  repeated: The same frame arrived again.
+    Place   arrival 4: number 45 (raw: bytes 144 to 191)
+    Open    Nothing here shows whether the board sent it twice.
+    Needed  The board's own count of the frames it sent.
 ```
 
-| To | Run |
-| --- | --- |
-| Follow an answer about a real recording back to its byte, after the demo | `python3 -B bench/diagnose.py D --db out/bench.db` |
-| See the case that the rules got wrong | `python3 -B bench/diagnose.py W` |
-| See what the model answered | `python3 -B bench/diagnose.py W --policy tools` |
-| Answer a case yourself, with prompts in Chinese | `python3 -B bench/diagnose.py A --policy manual` |
-| Repeat the check with the second parser, with a clone of stm32-sensorbench in the same parent folder | `python3 -B bench/recheck.py --root ../stm32-sensorbench` |
-| Run all tests, about 10 seconds on a Mac and longer on Windows | `python3 -B -m unittest` |
+## How it works
 
-On Windows the command can be `python` instead of `python3`. After each push a
-[workflow](.github/workflows/tests.yml) runs the demo and the tests on Linux with Python 3.10 to 3.14, and on
-Windows and macOS with 3.10 and 3.14. Only [live.py](bench/live.py) asks the model again. It needs a network,
-a key and `anthropic==2.25.0`, and every request costs money. All its answers together cost 1.16 dollars.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/system-dark.svg">
+    <img src="docs/figures/system-light.svg" width="846" alt="Block diagram. A UART recording goes through a decoder. The rules or the language model get the question and the counts, and can query the order of arrival and the bytes in no frame. A grader compares the findings and their evidence with an answer key.">
+  </picture>
+</p>
+
+1. The decoder splits a recording into frames and errors and counts them.
+2. The rules or the model get the counts and one question: did the data arrive complete and in order?
+3. They can look up two things: the order of arrival, and the bytes that belong to no frame.
+4. They answer with findings and a place for each, such as `arrival 5` or `byte 336`. They can also say that
+   the evidence is not enough.
+5. The grader compares the findings and their evidence with a key. An answer that names a cause is wrong.
+
+The model is `claude-opus-5-6` in three versions. *Summary* sees only the counts. *Tools* can look things up.
+*Reworded* can too, and is told when each lookup is worth making.
+
+## Results
+
+There are 16 cases to develop with and 8 that were held out. The rules, the prompts and the grading were
+frozen before any method saw a held-out case.
+
+| Method | Development, 16 cases | Held out, 8 cases | Queries | Cost (USD) |
+| :-- | --: | --: | --: | --: |
+| Rules | 16 | 7 | 8 | 0.00 |
+| Model, summary | 4 | 2 | 0 | 0.08 |
+| Model, tools | 16 | 8 | 8 | 0.16 |
+| Model, reworded | 16 | 8 | 8 | 0.16 |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/results-dark.svg">
+    <img src="docs/figures/results-light.svg" width="846" alt="Left: the outcome of each of the four methods on each of the 24 cases. The rules are wrong on case W only. The summary version abstains on 18 cases. Middle: right answers on the held-out cases with 95% intervals. Right: cost per case, about 1 cent for the summary version and 2 cents for the other two.">
+  </picture>
+  <br>
+  <em>Every answer of every method, the share of right answers with its 95% interval, and the cost of each case.</em>
+</p>
+
+- With the counts alone, the model did not guess. For 18 of the 24 cases it said that the evidence is not
+  enough.
+- The rules got one case wrong. They reported two damaged frames in a row as missing
+  ([review](docs/final-review.md)).
+- One case is not enough to say that the model is better than the rules. The intervals overlap widely.
+
+All cases and answers are in the reports on the [held-out](reports/final.md) and the
+[development](reports/development.md) cases.
+
+<details>
+<summary>Where the cases come from</summary>
+
+The recordings are from [stm32-sensorbench](https://github.com/XiaO0o/stm32-sensorbench). They contain no
+late, repeated or damaged frame, so only made-up cases test these.
+
+| | Recorded on the board | Made up |
+| --- | --- | --- |
+| Recordings | 23, in 9 boots of one B-U585I-IOT02A | 15, from 14 templates |
+| Cases to develop with | 5 | 11 |
+| Held-out cases | 4 | 4 |
+| What they contain | nothing received, bytes left over at the start or the end, 412 skipped numbers in a deliberate overload | late, repeated, missing and damaged frames, restarts, stray bytes |
+| Rules on the held-out cases | 4 of 4 right | 3 of 4 right |
+
+The raw files are not in this repository. [evidence.json](bench/evidence.json) holds what was decoded from
+them, and [manifest.csv](bench/manifest.csv) their hashes. A [second parser](bench/recheck.py) that shares no
+code with the first found the same in all 22 of them.
+
+</details>
+
+## More commands
+
+```sh
+# A real recording, traced back to its bytes. Run the demo first.
+python3 -B bench/diagnose.py D --db out/bench.db
+
+# The case that the rules got wrong, and what the model answered
+python3 -B bench/diagnose.py W
+python3 -B bench/diagnose.py W --policy tools
+
+# Answer a case yourself, with prompts in Chinese
+python3 -B bench/diagnose.py A --policy manual
+
+# Check the recordings with a second parser, with a clone of stm32-sensorbench next to this one
+python3 -B bench/recheck.py --root ../stm32-sensorbench
+
+# Run all tests, about 10 seconds on a Mac and longer on Windows
+python3 -B -m unittest
+```
+
+After each push a [workflow](.github/workflows/tests.yml) runs the demo and the tests on Linux with Python
+3.10 to 3.14, and on Windows and macOS with 3.10 and 3.14.
+
+Only [live.py](bench/live.py) asks the model again. It needs a network, a key and `anthropic==2.25.0`, and
+every request costs money. All its answers together cost 1.16 dollars.
+
+## Project structure
 
 | Folder | Content |
 | --- | --- |
