@@ -66,7 +66,7 @@ Point at the two rows of 48 bytes.
 ## 6 · What it does not show · 1:18
 
 ```sh
-grep -A 4 "Known limits" README.md
+grep -A 4 "Limitations" README.md
 ```
 
 Point at the first two limits.

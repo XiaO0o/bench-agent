@@ -62,4 +62,4 @@ dropped.
 - Nobody else has followed the README yet.
 - The fixed rules have no score on new cases. That takes recordings that nobody has looked at, above all
   some with late, repeated or damaged frames.
-- The other limits are in the [README](../README.md#known-limits).
+- The other limits are in the [README](../README.md#limitations).

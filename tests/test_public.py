@@ -132,18 +132,18 @@ class ReadmeTests(unittest.TestCase):
         return output.getvalue()
 
     def test_it_shows_what_the_programs_print(self):
-        scores, example, answer = re.findall(r"```text\n(.*?)```", self.text, re.S)
+        scores, answer = re.findall(r"```text\n(.*?)```", self.text, re.S)
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(demo, "OUT", Path(folder) / "out"):
                 self.assertIn(scores, self.printed(demo.main))
         self.assertIn(answer, self.printed(diagnose.main, ["A"]))
+
+    def test_the_cases_of_figure_1_differ_only_in_the_order_of_arrival(self):
         seen = json.loads(cases.CASES.read_text(encoding="utf-8"))
         self.assertEqual(seen["A"]["summary"], seen["B"]["summary"])
-        for row in example.splitlines()[1:]:
-            _, name, *numbers = row.split()
-            self.assertEqual([int(number) for number in numbers],
-                             [number for part in seen[name]["sequence"]
-                              for number in range(part["first"], part["last"] + 1)])
+        for name, numbers in (("A", [42, 43, 45, 45, 44, 46, 47]), ("B", [42, 43, 45, 45, 43, 46, 47])):
+            self.assertEqual(numbers, [number for part in seen[name]["sequence"]
+                                       for number in range(part["first"], part["last"] + 1)])
 
     def test_its_numbers_come_from_the_data(self):
         def rows(name):
@@ -160,7 +160,19 @@ class ReadmeTests(unittest.TestCase):
         made_up = [*cases.MADE_UP.values(), *held_out.MADE_UP.values()]
         dollars = sum(float(row["dollars"]) for name in ("development", "final")
                       for row in rows(f"reports/{name}.csv"))
+
+        def scores(label, method):
+            old, new = ([row for row in rows(f"reports/{name}.csv") if row["method"] == method]
+                        for name in ("development", "final"))
+            return (f"| {label} | {sum(row['outcome'] == 'right' for row in old)} "
+                    f"| {sum(row['outcome'] == 'right' for row in new)} "
+                    f"| {sum(int(row['queries']) for row in new)} "
+                    f"| {sum(float(row['dollars']) for row in new):.2f} |")
+
         for words in (
+                scores("Rules", "rules"),
+                *(scores(f"Model, {name}", f"claude-opus-5-6, {name} version")
+                  for name in ("summary", "tools", "reworded")),
                 f"| {len(captures)}, in {len(set(captures.values()))} boots of one B-U585I-IOT02A "
                 f"| {len(made_up)}, from {len({name for name, _ in made_up})} templates |",
                 f"| Cases to develop with | {len(cases.RECORDED)} | {len(cases.MADE_UP)} |",
