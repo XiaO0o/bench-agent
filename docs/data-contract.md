@@ -627,3 +627,7 @@ Both captures report `complete: true`. Only the counts tell them apart.
 - Time between frames. Each segment keeps its start and end, but no rule looks at them.
 - A damaged frame at the start or the end of a recording, or where no number was skipped. The
   rules look it up, but find nothing to say about it.
+- Stray bytes right behind a damaged frame. They are in the same row, so the rules count them as
+  damaged. 48 of them can hide a frame that never arrived.
+- A frame with a wrong first or second byte. It does not look like a frame, so the rules call its
+  number missing and its bytes stray, although it did arrive.
